@@ -3,19 +3,19 @@
 Ready-to-drop **NeoForge 1.21.1** `.jar` builds, Blockbench 4.10 models, and full Gradle source code.
 
 ## Ready-to-Install Mod JARs (`mods/`)
-- **`mods/airsteppers-1.0.0.jar`** — **Air Steppers**: winged aero boots, F5 idle foot bounce, wind-charge double jump, hold-jump float → Superman 3D rocket flight + instant stop, persistent Breeze-shader hand gusts, left-click white air blast & charged Crescent Wind Slice, 20-block scrollable wind tendril (grab/throw blocks + choke mobs & second-hand throat soul extraction), and `[V]` towering Ethereal Wind Monster Colossus (minimalist, zero HUD bars).
-- **`mods/nanomultitool-1.0.0.jar`** — **Nano Multi-Tool**: obsidian-black & glowing crimson 3D animated morphing tool that transforms mid-swing into Pickaxe, Clean Flat-Top Shovel, Axe, Sword, or Compound Bow (hold right-click), plus per-form Tier-2 MEGA Overdrive upgrades (3×3 mining, tree vein-chopper, crimson AoE cleave, piercing explosive railbow).
-- **`mods/techhand-1.0.0.jar`** — **Tech Hand**: equippable cybernetic 5-finger robotic hands with translucent glass chambers and a dual-gyro rotating radioactive core in the left hand.
+- **`mods/airsteppers-2.0.0.jar`** — **Air Steppers v2.0.0**: pure-white winged aero boots, infinite air jumps, hover → release-to-fly rocket flight + tap-jump air-brake stop, camera-locked smooth wind tendril, Air Vortex Lance & full-destructive Crescent Slash, first-person Ghost Wind Monster claws + emergence animation, `[Q]` Monster Surge, `[Z]` Gale Blink, `[X]` Cyclone Pull, `[C]` Tempest Barrage, 10 custom `.ogg` sounds & 3 custom particles.
+- **`mods/nanomultitool-2.0.0.jar`** — **Nano Multi-Tool v2.0.0**: exact 40-cube Blockbench obsidian-black & glowing crimson rig, two-handed heavy weapon stance, aim-aware charge-up morphing swing (Pickaxe / Clean Shovel / Axe / Sword), full-view Compound Bow & MEGA Railbow, per-form Tier-2 MEGA upgrades, 7 custom `.ogg` sounds & 3 custom particles.
+- **`mods/techhand-1.0.0.jar`** — **Tech Hand v1.0.0**: equippable cybernetic 5-finger robotic hands with translucent glass chambers and a dual-gyro rotating radioactive core in the left hand.
 
 ## Quick Download URLs (for Local/Remote Agents)
 ```bash
-# Air Steppers
-curl -L -o airsteppers-1.0.0.jar https://github.com/landrcy/minecraft-mods/raw/main/mods/airsteppers-1.0.0.jar
+# Air Steppers v2.0.0
+curl -L -o airsteppers-2.0.0.jar https://github.com/landrcy/minecraft-mods/raw/main/mods/airsteppers-2.0.0.jar
 
-# Nano Multi-Tool
-curl -L -o nanomultitool-1.0.0.jar https://github.com/landrcy/minecraft-mods/raw/main/mods/nanomultitool-1.0.0.jar
+# Nano Multi-Tool v2.0.0
+curl -L -o nanomultitool-2.0.0.jar https://github.com/landrcy/minecraft-mods/raw/main/mods/nanomultitool-2.0.0.jar
 
-# Tech Hand (optional)
+# Tech Hand v1.0.0 (optional)
 curl -L -o techhand-1.0.0.jar https://github.com/landrcy/minecraft-mods/raw/main/mods/techhand-1.0.0.jar
 ```
 
