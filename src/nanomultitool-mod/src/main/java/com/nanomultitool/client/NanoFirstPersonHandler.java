@@ -7,7 +7,6 @@ import com.nanomultitool.item.NanoMultiToolItem;
 import com.nanomultitool.item.ToolForm;
 import com.nanomultitool.network.ModNetworking;
 import com.nanomultitool.registry.ModParticles;
-import com.nanomultitool.registry.ModSounds;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -22,22 +21,72 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
-import org.lwjgl.glfw.GLFW;
 
 /**
- * Heavy Two-Handed First-Person Weapon Stance (both hands visible gripping the long shaft)
- * + Aim-Aware Charge-Up Morphing Swing (0.35s wind-up smoothly shifting into Pickaxe/Shovel/Axe/Sword
- * right in front of you!) + Full-View Compound Bow / MEGA Railbow framing!
+ * Nano Multi-Tool v2.2 First-Person Controller:
+ * - Natural heroic upright two-handed grip (properly oriented -X arms gripping the lower shaft — ZERO blocking!)
+ * - Forward-facing Compound Bow / MEGA Railbow (+84 deg YP: curved riser & plasma arrow aim straight ahead!)
+ * - Pause-In-Place Visible Transformation (~0.55s hold whenever you hit a new block/mob type so you can visibly
+ *   watch all 40 titanium-crimson panels fold, slide, and lock into place!)
+ * - Always KEEPS the last form you were using (never resets when swinging air or finishing a bow shot!)
+ * - Clean, readable overhead-to-diagonal swing arc + ambient floating crimson nano-sparks!
  */
 @EventBusSubscriber(modid = NanoMultiToolMod.MOD_ID, bus = EventBusSubscriber.Bus.GAME, value = Dist.CLIENT)
 public final class NanoFirstPersonHandler {
-    private static boolean chargingSwing = false;
-    private static int chargeTicks = 0;
-    private static float swingFollowThrough = 0.0F;
-    private static ToolForm clientTargetForm = ToolForm.PICKAXE;
+    private static final int MORPH_PAUSE_DURATION = 11; // ~0.55s steady pause to visibly watch transformation!
+
+    private static int morphPauseTicks = 0;
+    private static ToolForm pendingMorphForm = null;
+    private static ToolForm lastObservedForm = null;
+    private static float cleanSwingAnim = 0.0F;
 
     private NanoFirstPersonHandler() {
+    }
+
+    /**
+     * When the player clicks/hits a block or mob that needs a DIFFERENT tool form than the currently active one,
+     * pause the swing cleanly for ~0.55s, hold the weapon steady in front of the player, and trigger the visible
+     * mechanical morph transformation + metallic clank sound!
+     */
+    @SubscribeEvent
+    public static void onInteractionTriggered(InputEvent.InteractionKeyMappingTriggered event) {
+        if (!event.isAttack()) {
+            return;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer player = mc.player;
+        if (player == null || mc.level == null || mc.screen != null) {
+            return;
+        }
+        ItemStack main = player.getMainHandItem();
+        if (!(main.getItem() instanceof NanoMultiToolItem)) {
+            return;
+        }
+
+        // If we are currently mid-transformation pause, hold steady so the player can watch it finish locking in!
+        if (morphPauseTicks > 0) {
+            event.setCanceled(true);
+            event.setSwingHand(false);
+            return;
+        }
+
+        ToolForm current = NanoMultiToolItem.getActiveForm(main);
+        ToolForm aimed = determineRequiredFormFromTarget(mc, current);
+
+        if (aimed != current) {
+            // New target type! Pause in place for 0.55s & visibly transform into the new form!
+            morphPauseTicks = MORPH_PAUSE_DURATION;
+            pendingMorphForm = aimed;
+            ModNetworking.sendAction(ModNetworking.ACT_MORPH_TARGET, aimed.id, 0.0F);
+            event.setCanceled(true);
+            event.setSwingHand(false);
+            return;
+        }
+
+        // Already in the right form -> trigger crisp, readable weapon swing!
+        cleanSwingAnim = 1.0F;
     }
 
     @SubscribeEvent
@@ -49,69 +98,61 @@ public final class NanoFirstPersonHandler {
         }
         ItemStack main = player.getMainHandItem();
         if (!(main.getItem() instanceof NanoMultiToolItem)) {
-            chargingSwing = false;
-            chargeTicks = 0;
-            swingFollowThrough = 0.0F;
+            morphPauseTicks = 0;
+            pendingMorphForm = null;
+            lastObservedForm = null;
+            cleanSwingAnim = 0.0F;
             return;
         }
 
-        if (swingFollowThrough > 0.0F) {
-            swingFollowThrough = Math.max(0.0F, swingFollowThrough - 0.14F);
+        ToolForm active = NanoMultiToolItem.getActiveForm(main);
+        if (lastObservedForm != null && active != lastObservedForm && morphPauseTicks == 0
+                && !(player.isUsingItem() && player.getUseItem() == main)) {
+            // Catch server-driven morphs (e.g., Shift+RMB MEGA module install) with the clean showcase pause too!
+            morphPauseTicks = 8;
+            pendingMorphForm = active;
         }
+        lastObservedForm = active;
 
-        boolean usingBow = player.isUsingItem() && player.getUseItem() == main;
-        if (usingBow) {
-            chargingSwing = false;
-            chargeTicks = 0;
-            clientTargetForm = ToolForm.BOW;
-            return;
-        }
-
-        // Determine optimal form from what the player is looking at right now!
-        ToolForm aimedForm = determineAimedForm(mc, main);
-        boolean leftDown = mc.screen == null
-                && GLFW.glfwGetMouseButton(mc.getWindow().getWindow(), GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS;
-
-        if (leftDown) {
-            if (!chargingSwing) {
-                chargingSwing = true;
-                chargeTicks = 0;
-                clientTargetForm = aimedForm;
-                if (NanoMultiToolItem.getActiveForm(main) != aimedForm) {
-                    ModNetworking.sendAction(ModNetworking.ACT_MORPH_TARGET, aimedForm.id, 0.0F);
-                }
-                player.playSound(ModSounds.CHARGE_HUM.get(), 0.42F, 1.0F);
-            } else {
-                chargeTicks++;
-                if (aimedForm != clientTargetForm) {
-                    clientTargetForm = aimedForm;
-                    ModNetworking.sendAction(ModNetworking.ACT_MORPH_TARGET, aimedForm.id, 0.0F);
-                }
-                // Spawn subtle custom crimson nanobot shards swirling around the weapon while charging
-                if (chargeTicks % 2 == 0) {
-                    var look = player.getLookAngle();
-                    mc.level.addParticle(ModParticles.NANO_SHARD.get(),
-                            player.getX() + look.x * 0.85 + (player.getRandom().nextDouble() - 0.5) * 0.25,
-                            player.getEyeY() - 0.28 + (player.getRandom().nextDouble() - 0.5) * 0.15,
-                            player.getZ() + look.z * 0.85 + (player.getRandom().nextDouble() - 0.5) * 0.25,
-                            0, 0.02, 0);
-                }
+        if (morphPauseTicks > 0) {
+            morphPauseTicks--;
+            // Emit glowing crimson nanobot sparks while panels mechanically rearrange!
+            var look = player.getLookAngle();
+            for (int k = 0; k < 2; k++) {
+                mc.level.addParticle(ModParticles.NANO_SHARD.get(),
+                        player.getX() + look.x * 0.85 + (player.getRandom().nextDouble() - 0.5) * 0.28,
+                        player.getEyeY() - 0.24 + (player.getRandom().nextDouble() - 0.5) * 0.24,
+                        player.getZ() + look.z * 0.85 + (player.getRandom().nextDouble() - 0.5) * 0.28,
+                        (player.getRandom().nextDouble() - 0.5) * 0.03,
+                        0.02 + player.getRandom().nextDouble() * 0.02,
+                        (player.getRandom().nextDouble() - 0.5) * 0.03);
             }
-        } else if (chargingSwing) {
-            // Release -> heavy plasma strike follow-through if charged >= 5 ticks (0.25s+)!
-            float chargeFrac = Mth.clamp(chargeTicks / 7.0F, 0.0F, 1.0F);
-            if (chargeTicks >= 5 && (mc.hitResult == null || mc.hitResult.getType() != HitResult.Type.BLOCK)) {
-                ModNetworking.sendAction(ModNetworking.ACT_CHARGED_STRIKE, clientTargetForm.id, chargeFrac);
+            if (morphPauseTicks == 0) {
+                pendingMorphForm = null;
             }
-            swingFollowThrough = 1.0F;
-            chargingSwing = false;
-            chargeTicks = 0;
         } else {
-            clientTargetForm = NanoMultiToolItem.getActiveForm(main);
+            // Gentle ambient crimson nano-spark glow drifting off the held weapon!
+            boolean mega = NanoMultiToolItem.isMega(main, active);
+            if (player.tickCount % (mega ? 5 : 9) == 0) {
+                var look = player.getLookAngle();
+                mc.level.addParticle(ModParticles.NANO_SHARD.get(),
+                        player.getX() + look.x * 0.90 + (player.getRandom().nextDouble() - 0.5) * 0.22,
+                        player.getEyeY() - 0.26 + (player.getRandom().nextDouble() - 0.5) * 0.18,
+                        player.getZ() + look.z * 0.90 + (player.getRandom().nextDouble() - 0.5) * 0.22,
+                        0.0, 0.015, 0.0);
+            }
+        }
+
+        if (cleanSwingAnim > 0.0F) {
+            cleanSwingAnim = Math.max(0.0F, cleanSwingAnim - 0.15F);
         }
     }
 
-    private static ToolForm determineAimedForm(Minecraft mc, ItemStack stack) {
+    /**
+     * Returns the optimal tool form ONLY when actively looking at a mob or block;
+     * when swinging in empty air, ALWAYS keeps the last form you were using!
+     */
+    private static ToolForm determineRequiredFormFromTarget(Minecraft mc, ToolForm currentForm) {
         HitResult hit = mc.hitResult;
         if (hit instanceof EntityHitResult) {
             return ToolForm.SWORD;
@@ -119,8 +160,7 @@ public final class NanoFirstPersonHandler {
         if (hit instanceof BlockHitResult bhr && mc.level != null) {
             return NanoMultiToolItem.determineBestFormForBlock(mc.level.getBlockState(bhr.getBlockPos()));
         }
-        ToolForm current = NanoMultiToolItem.getActiveForm(stack);
-        return current == ToolForm.BOW ? ToolForm.SWORD : current;
+        return currentForm;
     }
 
     @SubscribeEvent
@@ -132,7 +172,6 @@ public final class NanoFirstPersonHandler {
         ItemStack main = player.getMainHandItem();
         if (!(main.getItem() instanceof NanoMultiToolItem)) return;
 
-        // Cancel off-hand render when empty so our custom two-handed renderer controls BOTH arms cleanly!
         if (event.getHand() == InteractionHand.OFF_HAND) {
             if (event.getItemStack().isEmpty()) {
                 event.setCanceled(true);
@@ -140,7 +179,6 @@ public final class NanoFirstPersonHandler {
             return;
         }
 
-        // Cancel default 1-handed vanilla item render and render the TWO-HANDED heavy stance!
         event.setCanceled(true);
 
         PoseStack pose = event.getPoseStack();
@@ -150,98 +188,139 @@ public final class NanoFirstPersonHandler {
         float t = player.tickCount + pt;
 
         boolean usingBow = player.isUsingItem() && player.getUseItem() == main;
-        ToolForm form = usingBow ? ToolForm.BOW : (chargingSwing ? clientTargetForm : NanoMultiToolItem.getActiveForm(main));
-        boolean mega = NanoMultiToolItem.isMega(main, form);
+        ToolForm activeForm = NanoMultiToolItem.getActiveForm(main);
+        ToolForm renderForm = usingBow ? ToolForm.BOW : (pendingMorphForm != null ? pendingMorphForm : activeForm);
+        boolean mega = NanoMultiToolItem.isMega(main, renderForm);
+
         float bowDraw = 0.0F;
         if (usingBow) {
             int used = main.getUseDuration(player) - player.getUseItemRemainingTicks();
             bowDraw = Mth.clamp((used + pt) / 16.0F, 0.0F, 1.0F);
         }
 
-        float chargeEase = Mth.clamp((chargeTicks + (chargingSwing ? pt : 0.0F)) / 7.0F, 0.0F, 1.0F);
-        float swing = Math.max(event.getSwingProgress(), swingFollowThrough);
-        float swingArc = Mth.sin(swing * Mth.PI);
-        float breathY = Mth.sin(t * 0.09F) * 0.012F;
-        float breathX = Mth.cos(t * 0.06F) * 0.008F;
+        // Smooth morph pause blend (0 -> 1 -> 0): holds weapon steady right in front of you during transformation!
+        float morphBlend = 0.0F;
+        if (morphPauseTicks > 0) {
+            float prog = 1.0F - ((morphPauseTicks - pt) / (float) MORPH_PAUSE_DURATION);
+            morphBlend = Mth.sin(Mth.clamp(prog, 0.0F, 1.0F) * Mth.PI);
+        }
+
+        // Slower, super-readable mechanical morph speed during pause so you see every plate unfold & lock!
+        float morphSpeed = morphPauseTicks > 0 ? 5.6F : 10.5F;
+
+        float breathY = Mth.sin(t * 0.09F) * 0.010F;
+        float breathX = Mth.cos(t * 0.06F) * 0.006F;
 
         PlayerRenderer playerRenderer = (PlayerRenderer) mc.getEntityRenderDispatcher().getRenderer(player);
 
-        if (usingBow) {
-            // ==================== FULL-VIEW COMPOUND BOW / MEGA RAILBOW STANCE ====================
+        if (usingBow || renderForm == ToolForm.BOW) {
+            // ==================== FORWARD-FACING COMPOUND BOW / MEGA RAILBOW STANCE ====================
+            // +X in NanoMegaRigData is FORWARD (bow riser & arrowhead); +84 deg YP aims +X straight forward (-Z)!
+            float aimPull = usingBow ? 1.0F : 0.0F;
             pose.pushPose();
-            pose.translate(0.16F + breathX, -0.24F + breathY, -1.20F + bowDraw * 0.10F);
-            pose.mulPose(Axis.YP.rotationDegrees(-74.0F));
-            pose.mulPose(Axis.ZP.rotationDegrees(-5.0F));
+            pose.translate(
+                    Mth.lerp(aimPull, 0.28F, 0.16F) + breathX - morphBlend * 0.10F,
+                    Mth.lerp(aimPull, -0.34F, -0.22F) + breathY + morphBlend * 0.08F,
+                    Mth.lerp(aimPull, -1.08F, -1.16F) + bowDraw * 0.08F
+            );
+            pose.mulPose(Axis.YP.rotationDegrees(Mth.lerp(morphBlend, 84.0F, 64.0F)));
+            pose.mulPose(Axis.ZP.rotationDegrees(Mth.lerp(aimPull, -8.0F, -2.0F)));
+            pose.mulPose(Axis.XP.rotationDegrees(-4.0F));
             float bowScale = mega ? 0.62F : 0.72F;
             pose.scale(bowScale, bowScale, bowScale);
-            pose.translate(0.0F, -0.58F, 0.0F);
-            NanoToolItemRenderer.renderLiveRig(pose, buffer, light, ToolForm.BOW, mega, bowDraw);
+            pose.translate(0.0F, -0.56F, 0.0F);
+            NanoToolItemRenderer.renderLiveRig(pose, buffer, light, ToolForm.BOW, mega, bowDraw, morphBlend, morphSpeed);
             pose.popPose();
 
-            // Left hand bracing bow riser (cleanly below lower limb — zero blocking!)
+            // Left hand reaching cleanly forward from bottom-left to brace the bow riser (properly oriented -X pitch!)
             pose.pushPose();
-            pose.translate(-0.22F, -0.78F + breathY, -0.92F);
-            pose.mulPose(Axis.XP.rotationDegrees(64.0F));
-            pose.mulPose(Axis.ZP.rotationDegrees(-20.0F));
-            pose.scale(0.62F, 0.62F, 0.62F);
-            playerRenderer.renderLeftHand(pose, buffer, light, player);
+            pose.translate(-0.20F, -0.58F + breathY, -0.28F);
+            pose.mulPose(Axis.YP.rotationDegrees(-24.0F));
+            pose.mulPose(Axis.ZP.rotationDegrees(14.0F));
+            pose.mulPose(Axis.XP.rotationDegrees(-76.0F));
+            pose.scale(0.68F, 0.68F, 0.68F);
+            renderCenteredArm(playerRenderer, player, pose, buffer, light, false);
             pose.popPose();
 
-            // Right hand pulling back the glowing crimson bowstring cleanly from lower-right
+            // Right hand reaching from bottom-right to grip/pull back the glowing crimson bowstring!
             pose.pushPose();
-            pose.translate(0.42F, -0.78F + breathY, -0.68F + bowDraw * 0.24F);
-            pose.mulPose(Axis.XP.rotationDegrees(66.0F));
-            pose.mulPose(Axis.ZP.rotationDegrees(18.0F));
-            pose.scale(0.62F, 0.62F, 0.62F);
-            playerRenderer.renderRightHand(pose, buffer, light, player);
+            pose.translate(0.46F, -0.52F + breathY, -0.18F + bowDraw * 0.22F);
+            pose.mulPose(Axis.YP.rotationDegrees(18.0F));
+            pose.mulPose(Axis.ZP.rotationDegrees(-14.0F));
+            pose.mulPose(Axis.XP.rotationDegrees(-80.0F));
+            pose.scale(0.68F, 0.68F, 0.68F);
+            renderCenteredArm(playerRenderer, player, pose, buffer, light, true);
             pose.popPose();
         } else {
-            // ==================== HEAVY TWO-HANDED WEAPON STANCE (UNOBSTRUCTED FULL WEAPON!) ====================
+            // ==================== HEROIC UPRIGHT TWO-HANDED WEAPON STANCE ====================
+            // Smooth, readable overhead-to-forward chop swing (held steady during morphPauseTicks!)
+            float rawSwing = morphPauseTicks > 0 ? 0.0F : Math.max(event.getSwingProgress(), cleanSwingAnim);
+            float swingArc = Mth.sin(rawSwing * Mth.PI);
+            float swingFwd = swingArc * 0.20F;
+            float swingDrop = -swingArc * 0.14F;
+            float swingSweepX = -swingArc * 0.14F;
+            // After YP(+74), local -Z pitches the weapon head STRAIGHT FORWARD into the target!
+            float swingChopZ = -swingArc * 56.0F;
+            float swingRollX = swingArc * 10.0F;
+
+            // 1. Render the EXACT 40-cube Nano Multi-Tool upright & facing FORWARD in crisp heroic 3/4 view!
             pose.pushPose();
-
-            float windBackX = chargeEase * 0.20F - swingArc * 0.58F;
-            float windBackY = chargeEase * 0.14F - swingArc * 0.12F;
-            float windBackZ = chargeEase * 0.12F - swingArc * 0.22F;
-            float windRotZ = -chargeEase * 22.0F + swingArc * 64.0F;
-            float windRotY = -chargeEase * 16.0F + swingArc * 40.0F;
-
-            pose.translate(0.04F + breathX + windBackX, -0.46F + breathY + windBackY, -1.06F + windBackZ);
-            pose.mulPose(Axis.YP.rotationDegrees(windRotY));
-            pose.mulPose(Axis.ZP.rotationDegrees(windRotZ));
-
-            // 1. Render the EXACT 40-cube Nano Multi-Tool raised cleanly ABOVE both gripping hands!
-            pose.pushPose();
-            pose.translate(0.24F, 0.08F, -0.10F);
-            pose.mulPose(Axis.ZP.rotationDegrees(54.0F));
-            pose.mulPose(Axis.YP.rotationDegrees(16.0F));
-            pose.mulPose(Axis.XP.rotationDegrees(-8.0F));
+            pose.translate(
+                    Mth.lerp(morphBlend, 0.28F, 0.08F) + breathX + swingSweepX,
+                    Mth.lerp(morphBlend, -0.30F, -0.18F) + breathY + swingDrop,
+                    Mth.lerp(morphBlend, -0.94F, -0.90F) - swingFwd
+            );
+            // YP(+74) aims Pickaxe/Axe/Sword/Shovel forward; during morph pause turns to +36 so full silhouette is showcased!
+            pose.mulPose(Axis.YP.rotationDegrees(Mth.lerp(morphBlend, 74.0F, 36.0F)));
+            pose.mulPose(Axis.ZP.rotationDegrees(Mth.lerp(morphBlend, -12.0F, -4.0F) + swingChopZ));
+            pose.mulPose(Axis.XP.rotationDegrees(-6.0F + swingRollX));
             float toolScale = mega ? 0.62F : 0.70F;
             pose.scale(toolScale, toolScale, toolScale);
-            pose.translate(0.0F, -0.36F, 0.0F);
-            NanoToolItemRenderer.renderLiveRig(pose, buffer, light, form, mega, 0.0F);
+            pose.translate(0.0F, -0.46F, 0.0F);
+            NanoToolItemRenderer.renderLiveRig(pose, buffer, light, renderForm, mega, 0.0F, morphBlend, morphSpeed);
             pose.popPose();
 
-            // 2. Left hand gripping lower pommel along bottom-left edge of screen (zero weapon blocking!)
+            // 2. Left hand coming cleanly from bottom-left to grip the lower pommel (ZERO weapon obstruction!)
             pose.pushPose();
-            pose.translate(-0.56F, -0.48F, 0.18F);
-            pose.mulPose(Axis.XP.rotationDegrees(54.0F));
-            pose.mulPose(Axis.YP.rotationDegrees(22.0F));
-            pose.mulPose(Axis.ZP.rotationDegrees(-32.0F));
+            pose.translate(-0.08F + swingSweepX * 0.45F, -0.70F + breathY + swingDrop * 0.5F, -0.44F - swingFwd * 0.45F);
+            pose.mulPose(Axis.YP.rotationDegrees(-36.0F));
+            pose.mulPose(Axis.ZP.rotationDegrees(16.0F));
+            pose.mulPose(Axis.XP.rotationDegrees(-74.0F + swingChopZ * 0.35F));
             pose.scale(0.64F, 0.64F, 0.64F);
-            playerRenderer.renderLeftHand(pose, buffer, light, player);
+            renderCenteredArm(playerRenderer, player, pose, buffer, light, false);
             pose.popPose();
 
-            // 3. Right hand gripping upper shaft along bottom-center edge (leaves entire head & core 100% visible!)
+            // 3. Right hand coming cleanly from bottom-right to grip the upper shaft right below the crimson core!
             pose.pushPose();
-            pose.translate(0.18F, -0.36F, 0.16F);
-            pose.mulPose(Axis.XP.rotationDegrees(50.0F));
-            pose.mulPose(Axis.YP.rotationDegrees(-16.0F));
-            pose.mulPose(Axis.ZP.rotationDegrees(28.0F));
+            pose.translate(0.50F + swingSweepX * 0.60F, -0.56F + breathY + swingDrop * 0.65F, -0.42F - swingFwd * 0.60F);
+            pose.mulPose(Axis.YP.rotationDegrees(24.0F));
+            pose.mulPose(Axis.ZP.rotationDegrees(-12.0F));
+            pose.mulPose(Axis.XP.rotationDegrees(-78.0F + swingChopZ * 0.45F));
             pose.scale(0.64F, 0.64F, 0.64F);
-            playerRenderer.renderRightHand(pose, buffer, light, player);
-            pose.popPose();
-
+            renderCenteredArm(playerRenderer, player, pose, buffer, light, true);
             pose.popPose();
         }
+    }
+
+    /**
+     * Renders a properly centered player arm (shoulder at Y=0, fist at Y=+12/16) so negative-X pitch
+     * naturally tucks the shoulder off-screen and extends only the forearm & gripping hand forward onto the handle!
+     */
+    private static void renderCenteredArm(
+            PlayerRenderer playerRenderer,
+            LocalPlayer player,
+            PoseStack pose,
+            MultiBufferSource buffer,
+            int light,
+            boolean isRight
+    ) {
+        pose.pushPose();
+        pose.translate(isRight ? (6.0F / 16.0F) : (-6.0F / 16.0F), 0.0F, 0.0F);
+        if (isRight) {
+            playerRenderer.renderRightHand(pose, buffer, light, player);
+        } else {
+            playerRenderer.renderLeftHand(pose, buffer, light, player);
+        }
+        pose.popPose();
     }
 }
