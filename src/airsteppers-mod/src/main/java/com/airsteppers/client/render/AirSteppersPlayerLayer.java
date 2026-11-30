@@ -117,18 +117,13 @@ public class AirSteppersPlayerLayer extends RenderLayer<AbstractClientPlayer, Pl
     ) {
         poseStack.pushPose();
         arm.translateAndRotate(poseStack);
-        poseStack.translate(isLeft ? 0.05F : -0.05F, 0.56F, 0.0F);
-
-        float spin = ageInTicks * (15.0F + chargeBoost * 34.0F) * (isLeft ? 1.0F : -1.0F);
-        float radius = (amplified ? 0.25F : 0.18F) + chargeBoost * 0.07F;
-        int alpha = (int) Mth.clamp(140 + chargeBoost * 90 + (amplified ? 25 : 0), 100, 245);
-
-        poseStack.pushPose();
-        poseStack.mulPose(Axis.YP.rotationDegrees(spin));
-        poseStack.mulPose(Axis.XP.rotationDegrees(22.0F));
-        AirEntityRenderers.drawWindArcBlade(poseStack, vc, radius, 0.055F, Mth.PI * 1.35F, 8, 248, 250, 255, alpha);
-        poseStack.popPose();
-
+        // Wrap cleanly outside the lower forearm & hand (zero clipping inside the arm!)
+        poseStack.translate(isLeft ? (1.0F / 16.0F) : (-1.0F / 16.0F), 5.5F / 16.0F, 0.0F);
+        float breathe = 1.0F + Mth.sin(ageInTicks * 0.16F) * 0.03F + chargeBoost * 0.08F;
+        int alpha = (int) Mth.clamp(115 + chargeBoost * 95 + (amplified ? 30 : 0), 95, 235);
+        AirEntityRenderers.drawGlowingBox(poseStack, vc,
+                (2.55F / 16.0F) * breathe, (5.2F / 16.0F) * breathe, (2.55F / 16.0F) * breathe,
+                250, 252, 255, alpha);
         poseStack.popPose();
     }
 }

@@ -297,48 +297,62 @@ public final class AirInputController {
         float t = player.tickCount + pt;
         PoseStack pose = event.getPoseStack();
 
-        // 1. Sleek pure-white wind attachment hugging your visible empty hand (NO blue onion rings!)
+        // 1. Clean see-through pure-white wind aura sheath wrapping OUTSIDE your actual hand (ZERO clipping inside!)
         if (event.getItemStack().isEmpty()) {
             boolean isRight = player.getMainArm() == HumanoidArm.RIGHT;
-            float side = isRight ? 1.0F : -1.0F;
+            float f = isRight ? 1.0F : -1.0F;
+            float equip = event.getEquipProgress();
+            float swing = event.getSwingProgress();
+            float f1 = Mth.sqrt(swing);
+            float f2 = -0.3F * Mth.sin(f1 * Mth.PI);
+            float f3 = 0.4F * Mth.sin(f1 * Mth.TWO_PI);
+            float f4 = -0.4F * Mth.sin(swing * Mth.PI);
+            float f5 = Mth.sin(swing * swing * Mth.PI);
+            float f6 = Mth.sin(f1 * Mth.PI);
+
             float chargeFrac = Mth.clamp(data.leftChargeTicks / 12.0F, 0.0F, 1.0F);
-            float swing = Mth.sin(event.getSwingProgress() * Mth.PI);
+            int innerAlpha = (int) Mth.clamp(110 + chargeFrac * 115 + (data.monsterActive ? 35 : 0), 90, 235);
+            int outerAlpha = (int) Mth.clamp(55 + chargeFrac * 70 + (data.monsterActive ? 25 : 0), 45, 145);
 
-            VertexConsumer windVc = event.getMultiBufferSource().getBuffer(RenderType.breezeWind(
+            pose.pushPose();
+            // Exact vanilla ItemInHandRenderer.renderPlayerArm transform -> 100% locked to your real hand!
+            pose.translate(f * (f2 + 0.64000005F), f3 - 0.6F + equip * -0.6F, f4 - 0.71999997F);
+            pose.mulPose(Axis.YP.rotationDegrees(f * 45.0F));
+            pose.mulPose(Axis.YP.rotationDegrees(f * f6 * 70.0F));
+            pose.mulPose(Axis.ZP.rotationDegrees(f * f5 * -20.0F));
+            pose.translate(f * -1.0F, 3.6F, 3.5F);
+            pose.mulPose(Axis.ZP.rotationDegrees(f * 120.0F));
+            pose.mulPose(Axis.XP.rotationDegrees(200.0F));
+            pose.mulPose(Axis.YP.rotationDegrees(f * -135.0F));
+            pose.translate(f * 5.6F, 0.0F, 0.0F);
+
+            // Match exact PlayerModel arm pivot offset: rightArm at (-5/16, 2/16, 0), leftArm at (+5/16, 2/16, 0)
+            // Arm geometry spans x: [-3..1]/16 (right) or [-1..3]/16 (left), y: [-2..10]/16, z: [-2..2]/16
+            float armCenterX = isRight ? (-6.0F / 16.0F) : (6.0F / 16.0F);
+            float armCenterY = 6.0F / 16.0F;
+            pose.translate(armCenterX, armCenterY, 0.0F);
+
+            // Inner silky see-through wind aura sheath (sits cleanly OUTSIDE the hand skin — never clips inside!)
+            VertexConsumer innerVc = event.getMultiBufferSource().getBuffer(RenderType.breezeWind(
                     AirEntityRenderers.WIND_FLOW_TEX,
-                    (t * (0.04F + chargeFrac * 0.08F)) % 1.0F,
-                    (-t * (0.10F + chargeFrac * 0.16F)) % 1.0F
+                    (t * (0.025F + chargeFrac * 0.06F)) % 1.0F,
+                    (-t * (0.075F + chargeFrac * 0.14F)) % 1.0F
             ));
+            AirEntityRenderers.drawGlowingBox(pose, innerVc,
+                    2.48F / 16.0F, 6.45F / 16.0F, 2.48F / 16.0F,
+                    250, 252, 255, innerAlpha);
 
-            pose.pushPose();
-            // Hugs the actual Minecraft first-person hand position cleanly!
-            pose.translate(side * (0.56F - swing * 0.14F), -0.50F + Mth.sin(t * 0.14F) * 0.012F + swing * 0.08F, -0.74F - swing * 0.12F);
-            float spin = t * (16.0F + chargeFrac * 42.0F) * side;
-            float rad = 0.115F + chargeFrac * 0.065F;
-            int alpha = (int) Mth.clamp(135 + chargeFrac * 105, 110, 245);
+            // Outer soft glowing mist halo floating slightly further around the hand!
+            VertexConsumer outerVc = event.getMultiBufferSource().getBuffer(RenderType.breezeWind(
+                    AirEntityRenderers.WIND_FLOW_TEX,
+                    (-t * (0.02F + chargeFrac * 0.05F)) % 1.0F,
+                    (-t * (0.11F + chargeFrac * 0.18F)) % 1.0F
+            ));
+            float breathe = 1.0F + Mth.sin(t * 0.16F) * 0.03F + chargeFrac * 0.10F;
+            AirEntityRenderers.drawGlowingBox(pose, outerVc,
+                    (2.95F / 16.0F) * breathe, (6.85F / 16.0F) * breathe, (2.95F / 16.0F) * breathe,
+                    240, 244, 252, outerAlpha);
 
-            pose.pushPose();
-            pose.mulPose(Axis.YP.rotationDegrees(spin));
-            pose.mulPose(Axis.XP.rotationDegrees(52.0F));
-            AirEntityRenderers.drawWindArcBlade(pose, windVc, rad, 0.045F + chargeFrac * 0.025F, Mth.PI * 1.45F, 10, 250, 252, 255, alpha);
-            pose.popPose();
-
-            pose.pushPose();
-            pose.mulPose(Axis.YP.rotationDegrees(-spin * 1.25F));
-            pose.mulPose(Axis.ZP.rotationDegrees(38.0F * side));
-            AirEntityRenderers.drawWindArcBlade(pose, windVc, rad * 0.85F, 0.035F, Mth.PI * 1.35F, 10, 232, 236, 244, alpha - 20);
-            pose.popPose();
-
-            // Sharp pure-white glowing blade glint when Crescent Slash charge is ready
-            if (chargeFrac > 0.25F) {
-                VertexConsumer coreVc = event.getMultiBufferSource().getBuffer(
-                        RenderType.entityTranslucentEmissive(AirEntityRenderers.WIND_FX_TEX));
-                pose.pushPose();
-                pose.mulPose(Axis.ZP.rotationDegrees(t * 28.0F));
-                float len = 0.04F + chargeFrac * 0.09F;
-                AirEntityRenderers.drawGlowingBox(pose, coreVc, len, 0.014F, 0.014F, 255, 255, 255, (int) (chargeFrac * 245));
-                pose.popPose();
-            }
             pose.popPose();
         }
 
