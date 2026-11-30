@@ -1,0 +1,14 @@
+{
+  "item.nanomultitool.nano_multitool": "Nano Multi-Tool",
+  "item.nanomultitool.nano_overdrive_core": "Nano Overdrive Core",
+  "item.nanomultitool.mega_pickaxe_module": "MEGA Pickaxe Module",
+  "item.nanomultitool.mega_shovel_module": "MEGA Shovel Module",
+  "item.nanomultitool.mega_axe_module": "MEGA Axe Module",
+  "item.nanomultitool.mega_sword_module": "MEGA Sword Module",
+  "item.nanomultitool.mega_bow_module": "MEGA Bow Module",
+  "itemGroup.nanomultitool.main": "Nano Multi-Tool",
+  "entity.nanomultitool.nano_bolt": "Crimson Nano Bolt",
+  "tooltip.nanomultitool.desc": "Auto-morphs mid-swing: Pickaxe / Clean Shovel / Axe / Sword | Hold Right-Click: Bow",
+  "tooltip.nanomultitool.upgrade_hint": "Craft with a MEGA Module (or Shift+Right-Click holding Module in offhand) to upgrade each form!",
+  "tooltip.nanomultitool.module_hint": "Combine with Nano Multi-Tool in a Crafting Table to unlock its Tier-2 MEGA Form"
+}

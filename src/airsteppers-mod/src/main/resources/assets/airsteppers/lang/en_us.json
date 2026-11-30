@@ -1,0 +1,15 @@
+{
+  "item.airsteppers.air_steppers": "Air Steppers",
+  "itemGroup.airsteppers.main": "Air Steppers",
+  "key.categories.airsteppers": "Air Steppers",
+  "key.airsteppers.wind_monster": "Toggle Wind Monster Aura",
+  "entity.airsteppers.wind_blast": "Air Blast",
+  "entity.airsteppers.wind_slice": "Crescent Wind Slice",
+  "entity.airsteppers.thrown_wind_block": "Wind-Hurled Block",
+  "entity.airsteppers.extracted_soul": "Extracted Soul",
+  "tooltip.airsteppers.boots.1": "Air Jump: Press Jump mid-air for a Wind Charge bounce",
+  "tooltip.airsteppers.boots.2": "Rocket Flight: Hold Jump mid-air to float, then ignite 3D flight",
+  "tooltip.airsteppers.boots.3": "Empty Left-Click: Quick Air Blast / Hold for Crescent Wind Slice",
+  "tooltip.airsteppers.boots.4": "Empty Right-Click: 20-Block Wind Tendril (Scroll length, grab blocks & rip mob souls)",
+  "tooltip.airsteppers.boots.5": "Press [V]: Manifest Ethereal Wind Monster Avatar (amplifies all abilities)"
+}

@@ -1,0 +1,12 @@
+{
+  "itemGroup.techhand": "Tech Hand",
+  "item.techhand.tech_hand_rig": "Cybernetic Tech Hand Rig",
+  "tooltip.techhand.tech_hand_rig.line1": "Equip in the Chest slot to activate your Robotic Hands",
+  "tooltip.techhand.tech_hand_rig.line2": "Left hand houses a rotating radioactive core powering the rig",
+  "tooltip.techhand.tech_hand_rig.line3": "Press [%s] to cycle first-person display mode",
+  "key.categories.techhand": "Tech Hand",
+  "key.techhand.toggle_mode": "Cycle Robotic Hands Mode",
+  "message.techhand.mode.smart": "Tech Hands: Smart Mode (always show empty hands + left core)",
+  "message.techhand.mode.always": "Tech Hands: Always Front Mode (always show both robotic hands)",
+  "message.techhand.mode.hidden": "Tech Hands: Hidden (first-person overlay paused)"
+}
