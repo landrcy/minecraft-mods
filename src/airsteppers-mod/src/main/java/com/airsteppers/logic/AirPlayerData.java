@@ -13,16 +13,28 @@ public final class AirPlayerData {
     public static final int FLIGHT_HOVER = 1;
     public static final int FLIGHT_ROCKET = 2;
 
+    public static final int CAST_NONE = 0;
+    public static final int CAST_LANCE = 1;
+    public static final int CAST_CRESCENT = 2;
+    public static final int CAST_Q_SURGE = 3;
+    public static final int CAST_Z_BLINK = 4;
+    public static final int CAST_X_CYCLONE = 5;
+    public static final int CAST_C_BARRAGE = 6;
+    public static final int CAST_TENDRIL_THROW = 7;
+    public static final int CAST_AIR_DASH = 8;
+
     public int flightState = FLIGHT_IDLE;
     public boolean monsterActive = false;
     public float monsterEnergy = 100.0F;
     public int ghostEmergeTicks = 0; // 0..16 smooth animation as Wind Monster emerges out of you!
     public int qSurgeTicks = 0;      // 0..24 animation as Wind Monster erupts forward on [Q]
+    public int castAnimType = CAST_NONE;
+    public int castAnimTicks = 0;
 
     public int leftChargeTicks = 0;
 
     public boolean tendrilActive = false;
-    public float tendrilLength = 6.5F; // Tighter, punchier reach (2.5..12 normal, 2.5..16 Ghost)
+    public float tendrilLength = 6.5F; // 2.5..12 normal, 2.5..24 Colossal Monster Form!
     public int grabbedEntityId = -1;
     public int chokeTicks = 0;
     public float soulHandProgress = 0.0F;
@@ -34,7 +46,7 @@ public final class AirPlayerData {
 
     public float bankingRoll = 0.0F;
 
-    // Non-synced server timers
+    // Tiny anti-bounce server timers (unlimited spam!)
     public int soulRipCooldown = 0;
     public int qCooldown = 0;
     public int zCooldown = 0;
@@ -56,7 +68,12 @@ public final class AirPlayerData {
     }
 
     public float getMaxTendrilLength() {
-        return monsterActive ? 16.0F : 12.0F;
+        return monsterActive ? 24.0F : 12.0F;
+    }
+
+    public void triggerCastAnim(int type, int ticks) {
+        this.castAnimType = type;
+        this.castAnimTicks = ticks;
     }
 
     public void resetCombatStates() {
@@ -70,5 +87,7 @@ public final class AirPlayerData {
         this.bankingRoll = 0.0F;
         this.ghostEmergeTicks = 0;
         this.qSurgeTicks = 0;
+        this.castAnimType = CAST_NONE;
+        this.castAnimTicks = 0;
     }
 }

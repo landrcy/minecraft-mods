@@ -1,6 +1,8 @@
 package com.airsteppers.entity;
 
 import com.airsteppers.registry.ModEntities;
+import com.airsteppers.registry.ModParticles;
+import com.airsteppers.registry.ModSounds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
@@ -9,7 +11,6 @@ import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -30,8 +31,8 @@ import net.minecraft.world.phys.Vec3;
 import java.util.List;
 
 /**
- * A real block grabbed by the 20-block wind tendril and hurled through the air.
- * Smashes mobs on impact with wind shockwave and cleanly places or drops the block.
+ * A real block grabbed by the wind tendril and flick-thrown or cannon-hurled through the air.
+ * Carries real flick momentum, leaves pure-white wind streaks, smashes mobs, and cleanly settles.
  */
 public class ThrownWindBlockEntity extends Projectile {
     private static final EntityDataAccessor<Integer> BLOCK_STATE_ID =
@@ -69,16 +70,23 @@ public class ThrownWindBlockEntity extends Projectile {
     public void tick() {
         super.tick();
         lifeTicks++;
-        if (lifeTicks > 120) {
+        if (lifeTicks > 200) {
             settleAt(this.blockPosition(), false);
             return;
         }
 
-        Vec3 vel = this.getDeltaMovement().add(0.0, -0.045, 0.0);
+        // Smooth real-physics ballistic arc with gentle aerodynamic drag
+        Vec3 vel = this.getDeltaMovement().scale(0.992).add(0.0, -0.038, 0.0);
         this.setDeltaMovement(vel);
 
         if (this.level().isClientSide) {
-            this.level().addParticle(ParticleTypes.CLOUD, getX(), getY() + 0.4, getZ(), 0, 0.02, 0);
+            double spd = vel.length();
+            this.level().addParticle(ModParticles.WIND_WISP.get(), getX(), getY() + 0.4, getZ(),
+                    -vel.x * 0.12, 0.02, -vel.z * 0.12);
+            if (spd > 0.55) {
+                this.level().addParticle(ModParticles.WIND_SLASH_STREAK.get(), getX(), getY() + 0.4, getZ(),
+                        -vel.x * 0.25, -vel.y * 0.25, -vel.z * 0.25);
+            }
         }
 
         HitResult hit = ProjectileUtil.getHitResultOnMoveVector(this, this::canHitEntity);
@@ -94,16 +102,17 @@ public class ThrownWindBlockEntity extends Projectile {
         super.onHitEntity(result);
         if (this.level().isClientSide) return;
         Entity target = result.getEntity();
-        float dmg = (float) Math.min(18.0, 7.0 + this.getDeltaMovement().length() * 5.0);
+        double speed = this.getDeltaMovement().length();
+        float dmg = (float) Math.min(28.0, 6.0 + speed * 7.5);
         if (this.getOwner() instanceof LivingEntity living) {
             target.hurt(this.damageSources().mobProjectile(this, living), dmg);
         } else {
             target.hurt(this.damageSources().fallingBlock(this), dmg);
         }
-        Vec3 push = this.getDeltaMovement().normalize().scale(1.3);
-        target.push(push.x, 0.45, push.z);
+        Vec3 push = speed > 0.05 ? this.getDeltaMovement().normalize().scale(Math.min(2.6, 0.9 + speed * 0.65)) : Vec3.ZERO;
+        target.push(push.x, Math.max(0.45, push.y * 0.6 + 0.35), push.z);
         target.hurtMarked = true;
-        settleAt(target.blockPosition(), true);
+        settleAt(target.blockPosition(), speed > 0.45);
     }
 
     @Override
@@ -111,28 +120,30 @@ public class ThrownWindBlockEntity extends Projectile {
         super.onHitBlock(result);
         if (this.level().isClientSide) return;
         BlockPos placePos = result.getBlockPos().relative(result.getDirection());
-        settleAt(placePos, this.getDeltaMovement().length() > 0.7);
+        settleAt(placePos, this.getDeltaMovement().length() > 0.55);
     }
 
     private void settleAt(BlockPos pos, boolean shockwave) {
         BlockState state = getBlockState();
         if (this.level() instanceof ServerLevel sl) {
             sl.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, state),
-                    getX(), getY() + 0.4, getZ(), 16, 0.4, 0.4, 0.4, 0.12);
+                    getX(), getY() + 0.4, getZ(), 18, 0.45, 0.45, 0.45, 0.14);
             sl.playSound(null, pos, state.getSoundType(sl, pos, this).getPlaceSound(),
-                    SoundSource.BLOCKS, 1.0F, 0.9F);
+                    SoundSource.BLOCKS, 1.0F, 0.92F);
             if (shockwave) {
-                sl.sendParticles(ParticleTypes.GUST, getX(), getY() + 0.4, getZ(), 1, 0, 0, 0, 0);
-                sl.playSound(null, pos, SoundEvents.WIND_CHARGE_BURST.value(), SoundSource.PLAYERS, 0.85F, 1.0F);
+                sl.sendParticles(ModParticles.WIND_WISP.get(), getX(), getY() + 0.4, getZ(), 16, 0.55, 0.45, 0.55, 0.14);
+                sl.sendParticles(ModParticles.WIND_SLASH_STREAK.get(), getX(), getY() + 0.4, getZ(), 10, 0.5, 0.4, 0.5, 0.18);
+                sl.playSound(null, pos, ModSounds.WIND_LANCE.get(), SoundSource.PLAYERS, 0.95F, 0.78F);
                 List<LivingEntity> splash = sl.getEntitiesOfClass(
                         LivingEntity.class,
-                        this.getBoundingBox().inflate(2.2),
+                        this.getBoundingBox().inflate(2.6),
                         e -> e != this.getOwner()
                 );
                 for (LivingEntity mob : splash) {
-                    mob.hurt(this.damageSources().generic(), 6.0F);
-                    Vec3 away = mob.position().subtract(this.position()).normalize().scale(0.95);
-                    mob.push(away.x, 0.35, away.z);
+                    mob.hurt(this.damageSources().generic(), 8.0F);
+                    Vec3 away = mob.position().subtract(this.position());
+                    if (away.lengthSqr() > 1e-4) away = away.normalize().scale(1.15);
+                    mob.push(away.x, 0.42, away.z);
                     mob.hurtMarked = true;
                 }
             }

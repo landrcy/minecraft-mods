@@ -168,80 +168,76 @@ public final class NanoFirstPersonHandler {
 
         if (usingBow) {
             // ==================== FULL-VIEW COMPOUND BOW / MEGA RAILBOW STANCE ====================
-            // Positioned cleanly in center-right view so 100% of both limbs, strings, and plasma arrow are visible!
             pose.pushPose();
-            pose.translate(0.18F + breathX, -0.30F + breathY, -1.18F + bowDraw * 0.10F);
+            pose.translate(0.16F + breathX, -0.24F + breathY, -1.20F + bowDraw * 0.10F);
             pose.mulPose(Axis.YP.rotationDegrees(-74.0F));
-            pose.mulPose(Axis.ZP.rotationDegrees(-6.0F));
+            pose.mulPose(Axis.ZP.rotationDegrees(-5.0F));
             float bowScale = mega ? 0.62F : 0.72F;
             pose.scale(bowScale, bowScale, bowScale);
             pose.translate(0.0F, -0.58F, 0.0F);
             NanoToolItemRenderer.renderLiveRig(pose, buffer, light, ToolForm.BOW, mega, bowDraw);
             pose.popPose();
 
-            // Left hand bracing bow riser
+            // Left hand bracing bow riser (cleanly below lower limb — zero blocking!)
             pose.pushPose();
-            pose.translate(-0.18F, -0.46F + breathY, -0.88F);
-            pose.mulPose(Axis.XP.rotationDegrees(72.0F));
-            pose.mulPose(Axis.ZP.rotationDegrees(-24.0F));
-            pose.scale(0.75F, 0.75F, 0.75F);
+            pose.translate(-0.22F, -0.78F + breathY, -0.92F);
+            pose.mulPose(Axis.XP.rotationDegrees(64.0F));
+            pose.mulPose(Axis.ZP.rotationDegrees(-20.0F));
+            pose.scale(0.62F, 0.62F, 0.62F);
             playerRenderer.renderLeftHand(pose, buffer, light, player);
             pose.popPose();
 
-            // Right hand pulling back the glowing crimson bowstring!
+            // Right hand pulling back the glowing crimson bowstring cleanly from lower-right
             pose.pushPose();
-            pose.translate(0.32F, -0.44F + breathY, -0.64F + bowDraw * 0.24F);
-            pose.mulPose(Axis.XP.rotationDegrees(74.0F));
-            pose.mulPose(Axis.ZP.rotationDegrees(20.0F));
-            pose.scale(0.75F, 0.75F, 0.75F);
+            pose.translate(0.42F, -0.78F + breathY, -0.68F + bowDraw * 0.24F);
+            pose.mulPose(Axis.XP.rotationDegrees(66.0F));
+            pose.mulPose(Axis.ZP.rotationDegrees(18.0F));
+            pose.scale(0.62F, 0.62F, 0.62F);
             playerRenderer.renderRightHand(pose, buffer, light, player);
             pose.popPose();
         } else {
-            // ==================== HEAVY TWO-HANDED WEAPON STANCE (LIKE REFERENCE!) ====================
-            // Both hands gripping the long shaft across the bottom of the screen with real weight & charge wind-up!
+            // ==================== HEAVY TWO-HANDED WEAPON STANCE (UNOBSTRUCTED FULL WEAPON!) ====================
             pose.pushPose();
 
-            // Heavy wind-up pulls weapon back/up & tilts blade during 0.35s morph charge; release slams across!
-            float windBackX = chargeEase * 0.22F - swingArc * 0.62F;
-            float windBackY = chargeEase * 0.16F - swingArc * 0.14F;
-            float windBackZ = chargeEase * 0.14F - swingArc * 0.24F;
-            float windRotZ = -chargeEase * 24.0F + swingArc * 68.0F;
-            float windRotY = -chargeEase * 18.0F + swingArc * 42.0F;
+            float windBackX = chargeEase * 0.20F - swingArc * 0.58F;
+            float windBackY = chargeEase * 0.14F - swingArc * 0.12F;
+            float windBackZ = chargeEase * 0.12F - swingArc * 0.22F;
+            float windRotZ = -chargeEase * 22.0F + swingArc * 64.0F;
+            float windRotY = -chargeEase * 16.0F + swingArc * 40.0F;
 
-            // Global two-handed rig group (weapon + both gripping player arms move TOGETHER as one weighty unit!)
-            pose.translate(0.02F + breathX + windBackX, -0.44F + breathY + windBackY, -0.96F + windBackZ);
+            pose.translate(0.04F + breathX + windBackX, -0.46F + breathY + windBackY, -1.06F + windBackZ);
             pose.mulPose(Axis.YP.rotationDegrees(windRotY));
             pose.mulPose(Axis.ZP.rotationDegrees(windRotZ));
 
-            // 1. Render the EXACT 40-cube Nano Multi-Tool angled boldly across the lower screen!
+            // 1. Render the EXACT 40-cube Nano Multi-Tool raised cleanly ABOVE both gripping hands!
             pose.pushPose();
-            pose.translate(0.32F, -0.10F, -0.08F);
-            pose.mulPose(Axis.ZP.rotationDegrees(62.0F));
-            pose.mulPose(Axis.YP.rotationDegrees(14.0F));
-            pose.mulPose(Axis.XP.rotationDegrees(-10.0F));
-            float toolScale = mega ? 0.66F : 0.74F;
+            pose.translate(0.24F, 0.08F, -0.10F);
+            pose.mulPose(Axis.ZP.rotationDegrees(54.0F));
+            pose.mulPose(Axis.YP.rotationDegrees(16.0F));
+            pose.mulPose(Axis.XP.rotationDegrees(-8.0F));
+            float toolScale = mega ? 0.62F : 0.70F;
             pose.scale(toolScale, toolScale, toolScale);
-            pose.translate(0.0F, -0.42F, 0.0F);
+            pose.translate(0.0F, -0.36F, 0.0F);
             NanoToolItemRenderer.renderLiveRig(pose, buffer, light, form, mega, 0.0F);
             pose.popPose();
 
-            // 2. Left hand gripping the lower pommel/grip section (lower-left!)
+            // 2. Left hand gripping lower pommel along bottom-left edge of screen (zero weapon blocking!)
             pose.pushPose();
-            pose.translate(-0.42F, -0.18F, 0.20F);
-            pose.mulPose(Axis.XP.rotationDegrees(66.0F));
-            pose.mulPose(Axis.YP.rotationDegrees(18.0F));
-            pose.mulPose(Axis.ZP.rotationDegrees(-36.0F));
-            pose.scale(0.88F, 0.88F, 0.88F);
+            pose.translate(-0.56F, -0.48F, 0.18F);
+            pose.mulPose(Axis.XP.rotationDegrees(54.0F));
+            pose.mulPose(Axis.YP.rotationDegrees(22.0F));
+            pose.mulPose(Axis.ZP.rotationDegrees(-32.0F));
+            pose.scale(0.64F, 0.64F, 0.64F);
             playerRenderer.renderLeftHand(pose, buffer, light, player);
             pose.popPose();
 
-            // 3. Right hand gripping the upper shaft right below the crimson core hub (center-right!)
+            // 3. Right hand gripping upper shaft along bottom-center edge (leaves entire head & core 100% visible!)
             pose.pushPose();
-            pose.translate(0.14F, -0.06F, 0.14F);
-            pose.mulPose(Axis.XP.rotationDegrees(62.0F));
-            pose.mulPose(Axis.YP.rotationDegrees(-12.0F));
-            pose.mulPose(Axis.ZP.rotationDegrees(32.0F));
-            pose.scale(0.88F, 0.88F, 0.88F);
+            pose.translate(0.18F, -0.36F, 0.16F);
+            pose.mulPose(Axis.XP.rotationDegrees(50.0F));
+            pose.mulPose(Axis.YP.rotationDegrees(-16.0F));
+            pose.mulPose(Axis.ZP.rotationDegrees(28.0F));
+            pose.scale(0.64F, 0.64F, 0.64F);
             playerRenderer.renderRightHand(pose, buffer, light, player);
             pose.popPose();
 

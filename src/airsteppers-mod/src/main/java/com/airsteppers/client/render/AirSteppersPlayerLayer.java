@@ -79,18 +79,19 @@ public class AirSteppersPlayerLayer extends RenderLayer<AbstractClientPlayer, Pl
         renderHandWindWisps(poseStack, fx, parent.leftArm, ageInTicks, chargeBoost, data.monsterActive, true);
         renderHandWindWisps(poseStack, fx, parent.rightArm, ageInTicks, chargeBoost, data.monsterActive, false);
 
-        // 3. Towering Ghost Wind Monster with smooth emergence animation ([V]) OR forward lunge ([Q] Surge)!
+        // 3. Full-Body Towering Wind Monster with smooth emergence ([V]) OR forward lunge ([Q] Surge)!
         boolean showMonster = data.monsterActive || data.qSurgeTicks > 0;
         if (showMonster) {
             float emerge = data.monsterActive
                     ? Mth.clamp((data.ghostEmergeTicks + partialTick) / 14.0F, 0.1F, 1.0F)
                     : Mth.sin((data.qSurgeTicks / 24.0F) * Mth.PI);
             float ease = 1.0F - (1.0F - emerge) * (1.0F - emerge);
-            float lungeZ = data.qSurgeTicks > 0 ? -Mth.sin((data.qSurgeTicks / 24.0F) * Mth.PI) * 1.45F : 0.0F;
+            float lungeZ = data.qSurgeTicks > 0 ? -Mth.sin((data.qSurgeTicks / 24.0F) * Mth.PI) * 1.55F : 0.0F;
 
             poseStack.pushPose();
-            poseStack.translate(0.0F, 0.35F + (1.0F - ease) * 0.55F, lungeZ);
-            float scale = 0.25F + ease * 0.96F;
+            // Full-body monster feet end at y=+36 model pixels (+2.25 blocks), aligning cleanly with the ground while player hovers +0.75 blocks inside its chest!
+            poseStack.translate(0.0F, (1.0F - ease) * 0.65F, lungeZ);
+            float scale = 0.25F + ease * 0.75F;
             poseStack.scale(scale, scale, scale);
             this.monsterModel.render(
                     poseStack,
@@ -98,9 +99,12 @@ public class AirSteppersPlayerLayer extends RenderLayer<AbstractClientPlayer, Pl
                     ageInTicks,
                     netHeadYaw,
                     headPitch,
-                    Math.max(0.45F, data.monsterEnergy / 100.0F),
+                    limbSwing,
+                    limbSwingAmount,
                     data.flightState == AirPlayerData.FLIGHT_ROCKET,
-                    data.tendrilActive || data.qSurgeTicks > 0
+                    data.tendrilActive || data.qSurgeTicks > 0,
+                    data.castAnimType,
+                    data.castAnimTicks
             );
             poseStack.popPose();
         }

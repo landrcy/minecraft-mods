@@ -132,8 +132,9 @@ public final class AirWorldEffectsRenderer {
         Vec3 end = prevSmooth.lerp(desiredEnd, 0.48);
         SMOOTH_TIPS.put(player.getUUID(), end);
 
-        int segments = Math.max(18, (int) (start.distanceTo(end) * 2.4));
-        float baseRadius = data.monsterActive ? 0.14F : 0.095F;
+        int segments = Math.max(20, (int) (start.distanceTo(end) * (data.monsterActive ? 2.8 : 2.4)));
+        // In Monster Form: COLOSSAL roaring gale tentacle (3.5x thicker + 2.65x huge clawed spectral hand!)
+        float baseRadius = data.monsterActive ? 0.34F : 0.095F;
 
         Vec3[] pts = new Vec3[segments + 1];
         pts[0] = start;
@@ -141,14 +142,16 @@ public final class AirWorldEffectsRenderer {
             float u = i / (float) segments;
             Vec3 linear = start.lerp(end, u);
             float env = Mth.sin(u * Mth.PI);
-            double waveAmp = Math.min(0.42, start.distanceTo(end) * 0.042) * env;
+            double waveScale = data.monsterActive ? 0.068 : 0.042;
+            double maxWave = data.monsterActive ? 0.92 : 0.42;
+            double waveAmp = Math.min(maxWave, start.distanceTo(end) * waveScale) * env;
             double sx = Math.sin(u * 8.5 - t * 0.42) * waveAmp;
             double sy = Math.cos(u * 6.5 - t * 0.34) * waveAmp * 0.65;
             pts[i] = linear.add(right.scale(sx)).add(up.scale(sy));
         }
         Vec3 midBranchPt = pts[(int) (segments * 0.70)];
 
-        float gripScale = data.monsterActive ? 1.25F : 0.95F;
+        float gripScale = data.monsterActive ? 2.65F : 0.95F;
         boolean gripping = grabbedMob != null || data.hasGrabbedBlock();
 
         Vec3 hand2Pos = null;
@@ -171,16 +174,40 @@ public final class AirWorldEffectsRenderer {
         }
 
         // ==================== PASS 1: PURE WHITE SILKY BREEZE WIND TUBE ====================
-        RenderType windType = RenderType.breezeWind(AirEntityRenderers.WIND_FLOW_TEX, (t * 0.03F) % 1.0F, (-t * 0.14F) % 1.0F);
+        RenderType windType = RenderType.breezeWind(AirEntityRenderers.WIND_FLOW_TEX, (t * 0.03F) % 1.0F, (-t * 0.16F) % 1.0F);
         VertexConsumer windVc = buffer.getBuffer(windType);
 
         for (int i = 0; i < segments; i++) {
             float u0 = i / (float) segments;
             float u1 = (i + 1) / (float) segments;
-            float r0 = baseRadius * (1.18F - u0 * 0.35F);
-            float r1 = baseRadius * (1.18F - u1 * 0.35F);
-            drawSmoothWindTubeSeg(poseStack, windVc, pts[i], pts[i + 1], r0, r1, u0 * 3.0F, u1 * 3.0F, 246, 248, 252, 205);
+            // Taper gently near first-person hand so colossal Monster tentacle never obscures the screen, then swell huge!
+            float nearTaper0 = (isLocalFirstPerson && data.monsterActive) ? Mth.clamp(0.28F + u0 * 2.4F, 0.28F, 1.0F) : 1.0F;
+            float nearTaper1 = (isLocalFirstPerson && data.monsterActive) ? Mth.clamp(0.28F + u1 * 2.4F, 0.28F, 1.0F) : 1.0F;
+            float r0 = baseRadius * nearTaper0 * (1.20F - u0 * 0.30F);
+            float r1 = baseRadius * nearTaper1 * (1.20F - u1 * 0.30F);
+            drawSmoothWindTubeSeg(poseStack, windVc, pts[i], pts[i + 1], r0, r1, u0 * 3.0F, u1 * 3.0F, 246, 248, 252, data.monsterActive ? 225 : 205);
         }
+
+        // Monster Form Bonus: Twin spiraling gale vortex ribbons coiling around the colossal tentacle!
+        if (data.monsterActive) {
+            for (int coil = 0; coil < 2; coil++) {
+                double phase = coil * Math.PI;
+                Vec3 prevCoil = null;
+                for (int i = 2; i <= segments; i++) {
+                    float u = i / (float) segments;
+                    float nearTaper = isLocalFirstPerson ? Mth.clamp(0.25F + u * 2.2F, 0.25F, 1.0F) : 1.0F;
+                    double coilR = baseRadius * nearTaper * (1.55 - u * 0.35);
+                    double ang = u * 18.0 - t * 0.55 + phase;
+                    Vec3 cp = pts[i].add(right.scale(Math.cos(ang) * coilR)).add(up.scale(Math.sin(ang) * coilR));
+                    if (prevCoil != null) {
+                        drawSmoothWindTubeSeg(poseStack, windVc, prevCoil, cp, 0.085F * nearTaper, 0.075F * nearTaper,
+                                (i - 1) * 0.25F, i * 0.25F, 255, 255, 255, 190);
+                    }
+                    prevCoil = cp;
+                }
+            }
+        }
+
         renderSpectralWindHandPass(poseStack, windVc, end, look, gripScale, gripping ? 0.88F : 0.28F, t, false);
 
         if (hand2Pos != null) {
@@ -188,11 +215,11 @@ public final class AirWorldEffectsRenderer {
             for (int k = 1; k <= 10; k++) {
                 float u0 = (k - 1) / 10.0F;
                 float u1 = k / 10.0F;
-                Vec3 p2 = midBranchPt.lerp(hand2Pos, u1).add(up.scale(Math.sin(u1 * Math.PI) * 0.30));
-                drawSmoothWindTubeSeg(poseStack, windVc, prev2, p2, baseRadius * 0.72F, baseRadius * 0.58F, u0 * 2.0F, u1 * 2.0F, 255, 255, 255, 225);
+                Vec3 p2 = midBranchPt.lerp(hand2Pos, u1).add(up.scale(Math.sin(u1 * Math.PI) * 0.34));
+                drawSmoothWindTubeSeg(poseStack, windVc, prev2, p2, baseRadius * 0.62F, baseRadius * 0.48F, u0 * 2.0F, u1 * 2.0F, 255, 255, 255, 225);
                 prev2 = p2;
             }
-            renderSpectralWindHandPass(poseStack, windVc, hand2Pos, dir2, gripScale * 0.85F, prog > 0.45F ? 0.96F : 0.32F, t * 1.4F, false);
+            renderSpectralWindHandPass(poseStack, windVc, hand2Pos, dir2, gripScale * 0.78F, prog > 0.45F ? 0.96F : 0.32F, t * 1.4F, false);
         }
         buffer.endBatch(windType);
 
@@ -202,9 +229,11 @@ public final class AirWorldEffectsRenderer {
         for (int i = 0; i < segments; i++) {
             float u0 = i / (float) segments;
             float u1 = (i + 1) / (float) segments;
-            float r0 = baseRadius * (1.18F - u0 * 0.35F) * 0.36F;
-            float r1 = baseRadius * (1.18F - u1 * 0.35F) * 0.36F;
-            drawSmoothWindTubeSeg(poseStack, coreVc, pts[i], pts[i + 1], r0, r1, u0, u1, 255, 255, 255, 170);
+            float nearTaper0 = (isLocalFirstPerson && data.monsterActive) ? Mth.clamp(0.28F + u0 * 2.4F, 0.28F, 1.0F) : 1.0F;
+            float nearTaper1 = (isLocalFirstPerson && data.monsterActive) ? Mth.clamp(0.28F + u1 * 2.4F, 0.28F, 1.0F) : 1.0F;
+            float r0 = baseRadius * nearTaper0 * (1.20F - u0 * 0.30F) * 0.38F;
+            float r1 = baseRadius * nearTaper1 * (1.20F - u1 * 0.30F) * 0.38F;
+            drawSmoothWindTubeSeg(poseStack, coreVc, pts[i], pts[i + 1], r0, r1, u0, u1, 255, 255, 255, 180);
         }
         renderSpectralWindHandPass(poseStack, coreVc, end, look, gripScale, gripping ? 0.88F : 0.28F, t, true);
 
@@ -212,7 +241,7 @@ public final class AirWorldEffectsRenderer {
             poseStack.pushPose();
             poseStack.translate(hand2Pos.x, hand2Pos.y, hand2Pos.z);
             poseStack.mulPose(Axis.YP.rotationDegrees(t * 28.0F));
-            float s = 0.14F + (prog - 0.48F) * 0.24F;
+            float s = (data.monsterActive ? 0.22F : 0.14F) + (prog - 0.48F) * 0.28F;
             AirEntityRenderers.drawGlowingBox(poseStack, coreVc, s, s * 1.25F, s, 255, 255, 255, 248);
             poseStack.popPose();
         }

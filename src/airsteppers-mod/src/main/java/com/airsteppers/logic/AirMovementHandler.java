@@ -68,12 +68,12 @@ public final class AirMovementHandler {
         }
     }
 
-    public static void handleClientAction(ServerPlayer player, int action, float value) {
+    public static void handleClientAction(ServerPlayer player, int action, float value, float vx, float vy, float vz) {
         AirPlayerData data = player.getData(ModAttachments.AIR_DATA);
         boolean wearing = AirSteppersItem.isWearing(player);
         if (!wearing) {
             if (data.monsterActive || data.tendrilActive || data.flightState != AirPlayerData.FLIGHT_IDLE) {
-                releaseTendril(player, data, false);
+                releaseTendril(player, data, false, Vec3.ZERO);
                 data.monsterActive = false;
                 data.resetCombatStates();
                 ModNetworking.syncToTrackingAndSelf(player);
@@ -144,6 +144,7 @@ public final class AirMovementHandler {
             case ModNetworking.ACTION_FIRE_LANCE -> {
                 data.leftChargeTicks = 0;
                 if (player.getMainHandItem().isEmpty()) {
+                    data.triggerCastAnim(AirPlayerData.CAST_LANCE, 10);
                     WindBlastEntity lance = new WindBlastEntity(level, player, data.monsterActive);
                     level.addFreshEntity(lance);
                     level.playSound(null, player.blockPosition(), ModSounds.WIND_LANCE.get(),
@@ -155,6 +156,7 @@ public final class AirMovementHandler {
             case ModNetworking.ACTION_FIRE_SLICE -> {
                 data.leftChargeTicks = 0;
                 if (player.getMainHandItem().isEmpty()) {
+                    data.triggerCastAnim(AirPlayerData.CAST_CRESCENT, 14);
                     WindSliceEntity slice = new WindSliceEntity(level, player, data.monsterActive);
                     level.addFreshEntity(slice);
                     level.sendParticles(ModParticles.WIND_SLASH_STREAK.get(), player.getX(), player.getEyeY() - 0.15, player.getZ(),
@@ -181,26 +183,34 @@ public final class AirMovementHandler {
                 ModNetworking.syncToTrackingAndSelf(player);
             }
             case ModNetworking.ACTION_RELEASE_TENDRIL -> {
-                releaseTendril(player, data, false);
+                Vec3 flickVel = new Vec3(vx, vy, vz);
+                boolean isFlick = flickVel.length() > 0.14;
+                if (isFlick) {
+                    data.triggerCastAnim(AirPlayerData.CAST_TENDRIL_THROW, 11);
+                }
+                releaseTendril(player, data, false, flickVel);
                 ModNetworking.syncToTrackingAndSelf(player);
             }
             case ModNetworking.ACTION_THROW_GRABBED -> {
-                releaseTendril(player, data, true);
+                data.triggerCastAnim(AirPlayerData.CAST_TENDRIL_THROW, 11);
+                releaseTendril(player, data, true, new Vec3(vx, vy, vz));
                 ModNetworking.syncToTrackingAndSelf(player);
             }
             case ModNetworking.ACTION_TOGGLE_MONSTER -> {
+                // 100% FREE PERMANENT TOGGLE! Stay in Normal or Full-Body Wind Monster form forever!
+                data.monsterEnergy = 100.0F;
                 if (data.monsterActive) {
                     data.monsterActive = false;
                     data.ghostEmergeTicks = 0;
                     level.playSound(null, player.blockPosition(), ModSounds.AIR_BRAKE.get(),
                             SoundSource.PLAYERS, 0.85F, 0.72F);
-                } else if (data.monsterEnergy >= 15.0F) {
+                } else {
                     data.monsterActive = true;
-                    data.ghostEmergeTicks = 1; // Triggers smooth Wind Monster emergence out of your body!
+                    data.ghostEmergeTicks = 1; // Triggers smooth Full-Body Wind Monster emergence out of your body!
                     level.sendParticles(ModParticles.GHOST_MIST.get(), player.getX(), player.getY() + 1.2, player.getZ(),
-                            32, 1.1, 1.2, 1.1, 0.12);
+                            36, 1.1, 1.4, 1.1, 0.12);
                     level.sendParticles(ModParticles.WIND_WISP.get(), player.getX(), player.getY() + 1.0, player.getZ(),
-                            22, 0.9, 1.0, 0.9, 0.15);
+                            26, 0.9, 1.2, 0.9, 0.15);
                     level.playSound(null, player.blockPosition(), ModSounds.GHOST_EMERGE.get(),
                             SoundSource.PLAYERS, 1.2F, 1.0F);
                 }
@@ -211,13 +221,14 @@ public final class AirMovementHandler {
                 ModNetworking.syncToTrackingAndSelf(player);
             }
             case ModNetworking.ACTION_Q_MONSTER_SURGE -> {
-                // [Q] (Empty Hand): Wind Monster bursts out of your body & slams forward in a devastating shockwave!
+                // [Q] (Empty Hand): Spammable Full-Body Wind Monster Surge!
                 if (data.qCooldown <= 0 && player.getMainHandItem().isEmpty()) {
-                    data.qCooldown = data.monsterActive ? 35 : 55;
+                    data.qCooldown = 3;
                     data.qSurgeTicks = 24;
+                    data.triggerCastAnim(AirPlayerData.CAST_Q_SURGE, 22);
                     Vec3 look = player.getLookAngle().normalize();
                     Vec3 origin = player.getEyePosition();
-                    double range = data.monsterActive ? 18.0 : 11.5;
+                    double range = data.monsterActive ? 19.0 : 12.0;
                     float dmg = data.monsterActive ? 26.0F : 14.0F;
                     level.playSound(null, player.blockPosition(), ModSounds.GHOST_EMERGE.get(),
                             SoundSource.PLAYERS, 1.25F, data.monsterActive ? 0.82F : 1.08F);
@@ -226,7 +237,6 @@ public final class AirMovementHandler {
                         Vec3 p = origin.add(look.scale(step));
                         level.sendParticles(ModParticles.GHOST_MIST.get(), p.x, p.y, p.z, 4, 0.8, 0.8, 0.8, 0.1);
                         level.sendParticles(ModParticles.WIND_SLASH_STREAK.get(), p.x, p.y, p.z, 3, 0.7, 0.6, 0.7, 0.14);
-                        // Shatter fragile obstacles along the surge path
                         BlockPos bp = BlockPos.containing(p);
                         for (BlockPos near : BlockPos.betweenClosed(bp.offset(-1, -1, -1), bp.offset(1, 1, 1))) {
                             BlockState st = level.getBlockState(near);
@@ -250,35 +260,37 @@ public final class AirMovementHandler {
                 }
             }
             case ModNetworking.ACTION_Z_GALE_BLINK -> {
-                // [Z] Gale Blink Dash: instant pure-white wind-step blink slicing through mobs!
+                // [Z] Long-Range Gale Blink Dash: 22 blocks normal / 36 blocks in Monster Form, fully spammable!
                 if (data.zCooldown <= 0) {
-                    data.zCooldown = data.monsterActive ? 16 : 28;
+                    data.zCooldown = 2;
+                    data.triggerCastAnim(AirPlayerData.CAST_Z_BLINK, 10);
                     Vec3 start = player.position();
                     Vec3 eye = player.getEyePosition();
                     Vec3 look = player.getLookAngle().normalize();
-                    double maxDist = data.monsterActive ? 16.0 : 10.0;
+                    double maxDist = data.monsterActive ? 36.0 : 22.0;
                     BlockHitResult hit = level.clip(new ClipContext(eye, eye.add(look.scale(maxDist)),
                             ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
                     Vec3 dest = hit.getType() == HitResult.Type.BLOCK
-                            ? hit.getLocation().subtract(look.scale(0.85))
+                            ? hit.getLocation().subtract(look.scale(0.9))
                             : start.add(look.scale(maxDist));
 
-                    // Leave pure-white wind afterimages & slash mobs along blink line
-                    for (int i = 0; i <= 10; i++) {
-                        Vec3 p = start.lerp(dest, i / 10.0).add(0, 0.9, 0);
-                        level.sendParticles(ModParticles.WIND_WISP.get(), p.x, p.y, p.z, 4, 0.35, 0.55, 0.35, 0.06);
-                        level.sendParticles(ModParticles.WIND_SLASH_STREAK.get(), p.x, p.y, p.z, 2, 0.3, 0.3, 0.3, 0.12);
+                    double actualDist = start.distanceTo(dest);
+                    int samples = Mth.clamp((int) (actualDist * 0.9), 10, 28);
+                    for (int i = 0; i <= samples; i++) {
+                        Vec3 p = start.lerp(dest, i / (double) samples).add(0, 0.9, 0);
+                        level.sendParticles(ModParticles.WIND_WISP.get(), p.x, p.y, p.z, 3, 0.35, 0.55, 0.35, 0.06);
+                        level.sendParticles(ModParticles.WIND_SLASH_STREAK.get(), p.x, p.y, p.z, 2, 0.3, 0.3, 0.3, 0.14);
                     }
                     List<LivingEntity> sliced = level.getEntitiesOfClass(LivingEntity.class,
-                            new AABB(start, dest).inflate(2.2), e -> e != player && e.isAlive());
+                            new AABB(start, dest).inflate(2.5), e -> e != player && e.isAlive());
                     float dmg = data.monsterActive ? 18.0F : 9.5F;
                     for (LivingEntity mob : sliced) {
                         mob.hurt(level.damageSources().playerAttack(player), dmg);
-                        mob.push(look.x * 1.2, 0.45, look.z * 1.2);
+                        mob.push(look.x * 1.3, 0.5, look.z * 1.3);
                         mob.hurtMarked = true;
                     }
                     player.teleportTo(dest.x, dest.y, dest.z);
-                    player.setDeltaMovement(look.scale(0.75));
+                    player.setDeltaMovement(look.scale(0.82));
                     player.hurtMarked = true;
                     player.resetFallDistance();
                     level.playSound(null, player.blockPosition(), ModSounds.GALE_BLINK.get(),
@@ -287,11 +299,12 @@ public final class AirMovementHandler {
                 }
             }
             case ModNetworking.ACTION_X_CYCLONE_PULL -> {
-                // [X] Cyclone Pull & Launch: sucks nearby mobs inward then launches them sky-high!
+                // [X] Spammable Cyclone Pull & Launch!
                 if (data.xCooldown <= 0) {
-                    data.xCooldown = data.monsterActive ? 30 : 50;
+                    data.xCooldown = 3;
+                    data.triggerCastAnim(AirPlayerData.CAST_X_CYCLONE, 16);
                     Vec3 center = player.position().add(player.getLookAngle().normalize().scale(4.5));
-                    double radius = data.monsterActive ? 14.0 : 9.0;
+                    double radius = data.monsterActive ? 16.0 : 10.0;
                     level.playSound(null, BlockPos.containing(center), ModSounds.CYCLONE_PULL.get(),
                             SoundSource.PLAYERS, 1.15F, data.monsterActive ? 0.85F : 1.0F);
 
@@ -319,14 +332,15 @@ public final class AirMovementHandler {
                 }
             }
             case ModNetworking.ACTION_C_TEMPEST_BARRAGE -> {
-                // [C] Tempest Barrage: rapid fan of 5 (9 in Ghost Form!) razor pure-white destructive Air Crescents!
+                // [C] Spammable Tempest Barrage: fan of 5 (9 in Monster Form!) razor destructive Air Crescents!
                 if (data.cCooldown <= 0) {
-                    data.cCooldown = data.monsterActive ? 26 : 45;
+                    data.cCooldown = 3;
+                    data.triggerCastAnim(AirPlayerData.CAST_C_BARRAGE, 16);
                     int count = data.monsterActive ? 9 : 5;
                     float spreadDeg = data.monsterActive ? 54.0F : 36.0F;
                     Vec3 baseLook = player.getLookAngle().normalize();
                     for (int i = 0; i < count; i++) {
-                        float frac = (i / (float) (count - 1)) * 2.0F - 1.0F; // -1..1
+                        float frac = (i / (float) (count - 1)) * 2.0F - 1.0F;
                         float yawRad = (float) Math.toRadians(frac * spreadDeg * 0.5F);
                         double cos = Math.cos(yawRad), sin = Math.sin(yawRad);
                         Vec3 dir = new Vec3(baseLook.x * cos - baseLook.z * sin, baseLook.y, baseLook.x * sin + baseLook.z * cos);
@@ -339,9 +353,10 @@ public final class AirMovementHandler {
                 }
             }
             case ModNetworking.ACTION_AIR_DASH -> {
-                // Double-tap W (+1.0) or S (-1.0) directional Air Dash!
+                // Double-tap W (+1.0) or S (-1.0) spammable directional Air Dash!
                 if (data.dashCooldown <= 0) {
-                    data.dashCooldown = data.monsterActive ? 7 : 12;
+                    data.dashCooldown = 3;
+                    data.triggerCastAnim(AirPlayerData.CAST_AIR_DASH, 10);
                     float dirSign = value < 0.0F ? -1.0F : 1.0F;
                     Vec3 look = player.getLookAngle();
                     Vec3 horiz = new Vec3(look.x, 0.0, look.z);
@@ -380,7 +395,7 @@ public final class AirMovementHandler {
 
         if (!wearing) {
             if (data.monsterActive || data.tendrilActive || data.flightState != AirPlayerData.FLIGHT_IDLE) {
-                releaseTendril(sp, data, false);
+                releaseTendril(sp, data, false, Vec3.ZERO);
                 data.monsterActive = false;
                 data.resetCombatStates();
                 ModNetworking.syncToTrackingAndSelf(sp);
@@ -404,6 +419,13 @@ public final class AirMovementHandler {
             data.qSurgeTicks--;
             needsSync = true;
         }
+        if (data.castAnimTicks > 0) {
+            data.castAnimTicks--;
+            if (data.castAnimTicks == 0) {
+                data.castAnimType = AirPlayerData.CAST_NONE;
+            }
+            needsSync = true;
+        }
 
         if (sp.onGround() && data.flightState != AirPlayerData.FLIGHT_IDLE) {
             data.flightState = AirPlayerData.FLIGHT_IDLE;
@@ -411,22 +433,11 @@ public final class AirMovementHandler {
             needsSync = true;
         }
 
-        // Minimalist internal Ghost Wind Monster energy
-        if (data.monsterActive) {
-            data.monsterEnergy = Math.max(0.0F, data.monsterEnergy - 0.11F);
-            if (sp.tickCount % 6 == 0) {
-                sp.serverLevel().sendParticles(ModParticles.GHOST_MIST.get(),
-                        sp.getX(), sp.getY() + 1.3, sp.getZ(), 4, 1.0, 1.2, 1.0, 0.03);
-            }
-            if (data.monsterEnergy <= 0.0F) {
-                data.monsterActive = false;
-                data.ghostEmergeTicks = 0;
-                sp.serverLevel().playSound(null, sp.blockPosition(), ModSounds.AIR_BRAKE.get(),
-                        SoundSource.PLAYERS, 0.8F, 0.7F);
-                needsSync = true;
-            }
-        } else if (data.monsterEnergy < 100.0F) {
-            data.monsterEnergy = Math.min(100.0F, data.monsterEnergy + 0.25F);
+        // Permanent free Wind Monster Form — ZERO energy drain, stay in any form forever!
+        data.monsterEnergy = 100.0F;
+        if (data.monsterActive && sp.tickCount % 6 == 0) {
+            sp.serverLevel().sendParticles(ModParticles.GHOST_MIST.get(),
+                    sp.getX(), sp.getY() + 1.4, sp.getZ(), 4, 1.1, 1.5, 1.1, 0.03);
         }
 
         // Flight physics: Hover (hold space) -> Rocket (after releasing space, flies freely until Space pressed again!)
@@ -453,10 +464,10 @@ public final class AirMovementHandler {
             }
         }
 
-        // Active shorter Wind Tendril simulation
+        // Active Wind Tendril simulation
         if (data.tendrilActive) {
             if (!sp.getMainHandItem().isEmpty()) {
-                releaseTendril(sp, data, false);
+                releaseTendril(sp, data, false, Vec3.ZERO);
                 needsSync = true;
             } else {
                 tickTendril(sp, data);
@@ -477,7 +488,7 @@ public final class AirMovementHandler {
 
         if (data.grabbedEntityId != -1) {
             Entity e = level.getEntity(data.grabbedEntityId);
-            if (!(e instanceof LivingEntity mob) || !mob.isAlive() || mob.distanceTo(player) > data.getMaxTendrilLength() + 5.0) {
+            if (!(e instanceof LivingEntity mob) || !mob.isAlive() || mob.distanceTo(player) > data.getMaxTendrilLength() + 6.0) {
                 data.grabbedEntityId = -1;
                 data.chokeTicks = 0;
                 data.soulHandProgress = 0.0F;
@@ -485,7 +496,7 @@ public final class AirMovementHandler {
             }
 
             Vec3 holdPos = targetTip.subtract(0.0, mob.getBbHeight() * 0.55, 0.0);
-            mob.setDeltaMovement(holdPos.subtract(mob.position()).scale(0.45));
+            mob.setDeltaMovement(holdPos.subtract(mob.position()).scale(0.48));
             mob.hurtMarked = true;
             mob.resetFallDistance();
 
@@ -496,26 +507,26 @@ public final class AirMovementHandler {
             data.chokeTicks++;
 
             if (data.chokeTicks % 10 == 0) {
-                mob.hurt(level.damageSources().magic(), data.monsterActive ? 4.0F : 2.2F);
+                mob.hurt(level.damageSources().magic(), data.monsterActive ? 5.0F : 2.2F);
                 level.sendParticles(ModParticles.GHOST_MIST.get(), throatPos.x, throatPos.y, throatPos.z, 5, 0.25, 0.2, 0.25, 0.03);
             }
 
             if (data.chokeTicks >= 10 && data.soulRipCooldown <= 0) {
-                float speed = data.monsterActive ? 0.062F : 0.042F;
+                float speed = data.monsterActive ? 0.068F : 0.044F;
                 data.soulHandProgress = Math.min(1.0F, data.soulHandProgress + speed);
                 if (data.chokeTicks % 3 == 0) {
                     level.sendParticles(ModParticles.GHOST_MIST.get(), throatPos.x, throatPos.y, throatPos.z, 2, 0.18, 0.18, 0.18, 0.02);
                 }
 
                 if (data.soulHandProgress >= 1.0F) {
-                    float soulDamage = data.monsterActive ? 32.0F : 18.0F;
+                    float soulDamage = data.monsterActive ? 34.0F : 18.0F;
                     mob.hurt(level.damageSources().indirectMagic(player, player), soulDamage);
                     level.addFreshEntity(new ExtractedSoulEntity(level, player, throatPos.add(0, 0.25, 0)));
                     level.sendParticles(ModParticles.GHOST_MIST.get(), throatPos.x, throatPos.y, throatPos.z, 22, 0.4, 0.45, 0.4, 0.08);
                     level.playSound(null, mob.blockPosition(), ModSounds.SOUL_RIP.get(), SoundSource.PLAYERS, 1.2F, 0.92F);
                     data.soulHandProgress = 0.0F;
                     data.chokeTicks = 0;
-                    data.soulRipCooldown = data.monsterActive ? 14 : 26;
+                    data.soulRipCooldown = 6;
                 }
             }
             return;
@@ -532,15 +543,16 @@ public final class AirMovementHandler {
         data.tendrilTipY = targetTip.y;
         data.tendrilTipZ = targetTip.z;
 
-        AABB searchBox = new AABB(eye, targetTip).inflate(1.35);
+        double grabRad = data.monsterActive ? 2.4 : 1.35;
+        AABB searchBox = new AABB(eye, targetTip).inflate(grabRad);
         List<LivingEntity> candidates = level.getEntitiesOfClass(LivingEntity.class, searchBox, e -> e != player && e.isAlive());
         LivingEntity bestMob = null;
         double bestDist = Double.MAX_VALUE;
         for (LivingEntity mob : candidates) {
             Vec3 mobCenter = mob.position().add(0, mob.getBbHeight() * 0.55, 0);
             double along = mobCenter.subtract(eye).dot(look);
-            if (along < 1.2 || along > data.tendrilLength + 1.0) continue;
-            if (eye.add(look.scale(along)).distanceTo(mobCenter) < 1.35 && along < bestDist) {
+            if (along < 1.2 || along > data.tendrilLength + 1.5) continue;
+            if (eye.add(look.scale(along)).distanceTo(mobCenter) < grabRad && along < bestDist) {
                 bestDist = along;
                 bestMob = mob;
             }
@@ -574,27 +586,50 @@ public final class AirMovementHandler {
         }
     }
 
-    private static void releaseTendril(ServerPlayer player, AirPlayerData data, boolean launch) {
+    private static void releaseTendril(ServerPlayer player, AirPlayerData data, boolean forceCannonLaunch, Vec3 flickVel) {
         ServerLevel level = player.serverLevel();
+        double flickSpeed = flickVel.length();
+        boolean hasFlick = flickSpeed > 0.14;
+        double maxThrow = data.monsterActive ? 4.6 : 3.4;
+
+        // Compute real physics launch velocity from mouse flick (or straight cannon launch on Left-Click)
+        Vec3 computedLaunch = Vec3.ZERO;
+        if (forceCannonLaunch) {
+            Vec3 lookThrow = player.getLookAngle().normalize().scale(data.monsterActive ? 2.85 : 2.10);
+            computedLaunch = hasFlick ? lookThrow.add(flickVel.scale(0.65)) : lookThrow;
+            if (computedLaunch.length() > maxThrow) {
+                computedLaunch = computedLaunch.normalize().scale(maxThrow);
+            }
+        } else if (hasFlick) {
+            double mult = data.monsterActive ? 2.15 : 1.65;
+            computedLaunch = flickVel.scale(mult).add(0.0, 0.16, 0.0);
+            if (computedLaunch.length() > maxThrow) {
+                computedLaunch = computedLaunch.normalize().scale(maxThrow);
+            }
+        }
+
+        boolean thrown = forceCannonLaunch || hasFlick;
+
         if (data.hasGrabbedBlock()) {
             BlockState state = data.getGrabbedBlockState();
             Vec3 pos = new Vec3(data.tendrilTipX, data.tendrilTipY, data.tendrilTipZ);
-            Vec3 vel = launch
-                    ? player.getLookAngle().normalize().scale(data.monsterActive ? 2.45 : 1.80)
-                    : new Vec3(0.0, -0.05, 0.0);
+            Vec3 vel = thrown ? computedLaunch : new Vec3(0.0, -0.05, 0.0);
             level.addFreshEntity(new ThrownWindBlockEntity(level, player, state, pos, vel));
-            if (launch) {
-                level.playSound(null, BlockPos.containing(pos), ModSounds.WIND_LANCE.get(), SoundSource.PLAYERS, 0.95F, 0.9F);
+            if (thrown) {
+                level.sendParticles(ModParticles.WIND_SLASH_STREAK.get(), pos.x, pos.y, pos.z, 12, 0.35, 0.35, 0.35, 0.18);
+                level.playSound(null, BlockPos.containing(pos), ModSounds.WIND_LANCE.get(), SoundSource.PLAYERS, 1.0F, data.monsterActive ? 0.80F : 0.98F);
             }
             data.setGrabbedBlockState(null);
         }
-        if (data.grabbedEntityId != -1 && launch) {
+        if (data.grabbedEntityId != -1) {
             Entity e = level.getEntity(data.grabbedEntityId);
-            if (e instanceof LivingEntity mob) {
-                Vec3 fling = player.getLookAngle().normalize().scale(data.monsterActive ? 2.6 : 1.85);
-                mob.setDeltaMovement(fling.x, Math.max(0.5, fling.y), fling.z);
+            if (e instanceof LivingEntity mob && thrown) {
+                double vy = Math.max(0.32, computedLaunch.y);
+                mob.setDeltaMovement(computedLaunch.x, vy, computedLaunch.z);
                 mob.hurtMarked = true;
-                level.playSound(null, mob.blockPosition(), ModSounds.WIND_LANCE.get(), SoundSource.PLAYERS, 0.95F, 0.85F);
+                mob.resetFallDistance();
+                level.sendParticles(ModParticles.WIND_SLASH_STREAK.get(), mob.getX(), mob.getY() + 0.8, mob.getZ(), 14, 0.4, 0.4, 0.4, 0.2);
+                level.playSound(null, mob.blockPosition(), ModSounds.WIND_LANCE.get(), SoundSource.PLAYERS, 1.05F, data.monsterActive ? 0.78F : 0.95F);
             }
         }
         data.tendrilActive = false;

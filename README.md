@@ -3,17 +3,17 @@
 Ready-to-drop **NeoForge 1.21.1** `.jar` builds, Blockbench 4.10 models, and full Gradle source code.
 
 ## Ready-to-Install Mod JARs (`mods/`)
-- **`mods/airsteppers-2.2.0.jar`** — **Air Steppers v2.2.0**: pure-white winged aero boots, clean see-through pure-white hand aura sheath, infinite air jumps, hover → release-to-fly rocket flight with both hands sticking out dynamically in front + tap-jump air-brake stop, double-tap `W`/`S` directional air dash, camera-locked smooth wind tendril, Air Vortex Lance & full-destructive Crescent Slash, first-person Ghost Wind Monster claws + emergence animation, `[Q]` Monster Surge, `[Z]` Gale Blink, `[X]` Cyclone Pull, `[C]` Tempest Barrage, 10 authentic multi-band rushing-wind `.ogg` sounds & 3 custom particles.
-- **`mods/nanomultitool-2.0.0.jar`** — **Nano Multi-Tool v2.0.0**: exact 40-cube Blockbench obsidian-black & glowing crimson rig, two-handed heavy weapon stance, aim-aware charge-up morphing swing (Pickaxe / Clean Shovel / Axe / Sword), full-view Compound Bow & MEGA Railbow, per-form Tier-2 MEGA upgrades, 7 custom `.ogg` sounds & 3 custom particles.
+- **`mods/airsteppers-2.3.0.jar`** — **Air Steppers v2.3.0**: full-body 5-block articulated Wind Monster (horned head, glowing eyes, open ribcage, animated attack arms, pelvis, thighs, shins & clawed feet), custom hand casting animations on EVERY attack in both Normal & Monster Form, clean non-clipping Monster Form wind-claw hands, real mouse-flick throw physics on grabbed blocks & mobs, colossal 3.5× Monster Form Wind Tentacle (24-block reach), unlimited spammable abilities with zero cooldowns/charge bar + permanent free `[V]` form toggle, long-range `[Z]` Gale Blink (22 blocks normal / 36 blocks Monster), infinite air jumps, rocket flight with outstretched animated hands, double-tap `W`/`S` air dash, and 10 authentic multi-band rushing-wind `.ogg` sounds.
+- **`mods/nanomultitool-2.1.0.jar`** — **Nano Multi-Tool v2.1.0**: exact 40-cube Blockbench obsidian-black & glowing crimson rig, lowered & sleeker two-handed grip framing (zero obstruction of the Pickaxe/Axe/Sword/Shovel or Compound Bow), aim-aware charge-up morphing swing, full-view Compound Bow & MEGA Railbow, per-form Tier-2 MEGA upgrades, 7 custom `.ogg` sounds & 3 custom particles.
 - **`mods/techhand-1.0.0.jar`** — **Tech Hand v1.0.0**: equippable cybernetic 5-finger robotic hands with translucent glass chambers and a dual-gyro rotating radioactive core in the left hand.
 
 ## Quick Download URLs (for Local/Remote Agents)
 ```bash
-# Air Steppers v2.2.0
-curl -L -o airsteppers-2.2.0.jar https://github.com/landrcy/minecraft-mods/raw/main/mods/airsteppers-2.2.0.jar
+# Air Steppers v2.3.0
+curl -L -o airsteppers-2.3.0.jar https://github.com/landrcy/minecraft-mods/raw/main/mods/airsteppers-2.3.0.jar
 
-# Nano Multi-Tool v2.0.0
-curl -L -o nanomultitool-2.0.0.jar https://github.com/landrcy/minecraft-mods/raw/main/mods/nanomultitool-2.0.0.jar
+# Nano Multi-Tool v2.1.0
+curl -L -o nanomultitool-2.1.0.jar https://github.com/landrcy/minecraft-mods/raw/main/mods/nanomultitool-2.1.0.jar
 
 # Tech Hand v1.0.0 (optional)
 curl -L -o techhand-1.0.0.jar https://github.com/landrcy/minecraft-mods/raw/main/mods/techhand-1.0.0.jar

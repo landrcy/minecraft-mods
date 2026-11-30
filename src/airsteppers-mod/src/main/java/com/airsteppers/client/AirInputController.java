@@ -14,6 +14,7 @@ import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import net.minecraft.util.Mth;
@@ -30,12 +31,12 @@ import net.neoforged.neoforge.client.event.RenderPlayerEvent;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * Air Steppers v2.2 Client Input & First-Person Handler:
- * - Infinite mid-air jumps
- * - Hold Jump mid-air -> Hover -> Release Jump -> Rocket Flight (Spacebar OFF) -> Press Jump again -> Stop!
- * - Double-tap W or S -> Directional Air Dash!
- * - Flying First-Person Pose: BOTH hands sticking out ahead & actively moving/banking in the rushing wind!
- * - Empty-hand [Q] Wind Monster Surge + [Z] Gale Blink + [X] Cyclone Pull + [C] Tempest Barrage
+ * Air Steppers v2.3 Client Input & First-Person Hand Animation Controller:
+ * - Hand Casting Animation State Machine on EVERY attack in both Normal Form & Full-Body Monster Form!
+ * - Zero-clipping Monster Form first-person hands: sleek translucent spectral wind-claws fitted cleanly to YOUR hands!
+ * - Real mouse-flick physics tracking on grabbed blocks & mobs when releasing the Wind Tendril!
+ * - Unlimited spammable Q / Z (22-36 blocks!) / X / C / Double-tap W-S Dash & permanent free [V] toggle!
+ * - Outstretched animated dual flying hands during Rocket Flight!
  */
 @EventBusSubscriber(modid = AirSteppersMod.MOD_ID, bus = EventBusSubscriber.Bus.GAME, value = Dist.CLIENT)
 public final class AirInputController {
@@ -51,7 +52,51 @@ public final class AirInputController {
     private static long lastWPressMs = 0L;
     private static long lastSPressMs = 0L;
 
+    // Client-side smooth hand casting animation state machine (60-144 FPS interpolated!)
+    private static int localCastType = AirPlayerData.CAST_NONE;
+    private static int localCastTicks = 0;
+    private static int localCastDuration = 10;
+    private static float lastDashSign = 1.0F;
+
+    // Rolling tendril tip history for crisp real mouse-flick throw physics
+    private static final Vec3[] TIP_HISTORY = new Vec3[4];
+    private static int tipHistoryCount = 0;
+
     private AirInputController() {
+    }
+
+    private static void startLocalCast(int type, int duration) {
+        localCastType = type;
+        localCastTicks = duration;
+        localCastDuration = Math.max(1, duration);
+    }
+
+    private static Vec3 computeFlickVelocity() {
+        if (tipHistoryCount < 2) {
+            return Vec3.ZERO;
+        }
+        int newestIdx = Math.min(tipHistoryCount, TIP_HISTORY.length) - 1;
+        Vec3 newest = TIP_HISTORY[newestIdx];
+        Vec3 prev1 = TIP_HISTORY[newestIdx - 1];
+        Vec3 oldest = TIP_HISTORY[0];
+
+        Vec3 instantDelta = newest.subtract(prev1);
+        Vec3 avgDelta = newest.subtract(oldest).scale(1.0 / newestIdx);
+        // Blend instant snap with 3-tick swing so fast mouse flicks feel ultra-responsive & accurate!
+        return instantDelta.scale(0.65).add(avgDelta.scale(0.35));
+    }
+
+    private static void pushTipSample(Vec3 tip) {
+        if (tipHistoryCount < TIP_HISTORY.length) {
+            TIP_HISTORY[tipHistoryCount++] = tip;
+        } else {
+            System.arraycopy(TIP_HISTORY, 1, TIP_HISTORY, 0, TIP_HISTORY.length - 1);
+            TIP_HISTORY[TIP_HISTORY.length - 1] = tip;
+        }
+    }
+
+    private static void clearTipHistory() {
+        tipHistoryCount = 0;
     }
 
     @SubscribeEvent
@@ -68,10 +113,11 @@ public final class AirInputController {
         // [Q] triggers Wind Monster Surge ONLY when wearing Air Steppers with an EMPTY main hand!
         if (event.getKey() == GLFW.GLFW_KEY_Q && player.getMainHandItem().isEmpty()) {
             ModNetworking.sendToServer(ModNetworking.ACTION_Q_MONSTER_SURGE, 0.0F);
+            startLocalCast(AirPlayerData.CAST_Q_SURGE, 22);
             return;
         }
 
-        // Double-tap W (forward) or S (backward) -> Directional Air Dash!
+        // Double-tap W (forward) or S (backward) -> Spammable Directional Air Dash!
         long now = System.currentTimeMillis();
         int key = event.getKey();
         if (key == GLFW.GLFW_KEY_W) {
@@ -93,7 +139,9 @@ public final class AirInputController {
 
     private static void triggerClientAirDash(LocalPlayer player, float dirSign) {
         AirPlayerData data = player.getData(ModAttachments.AIR_DATA);
+        lastDashSign = dirSign;
         ModNetworking.sendToServer(ModNetworking.ACTION_AIR_DASH, dirSign);
+        startLocalCast(AirPlayerData.CAST_AIR_DASH, 10);
         Vec3 look = player.getLookAngle();
         Vec3 horiz = new Vec3(look.x, 0.0, look.z);
         if (horiz.lengthSqr() > 1e-4) {
@@ -112,25 +160,36 @@ public final class AirInputController {
             return;
         }
 
-        // Toggle [V] Ghost Wind Monster + [Z] Blink + [X] Cyclone + [C] Tempest Barrage
+        if (localCastTicks > 0) {
+            localCastTicks--;
+            if (localCastTicks == 0) {
+                localCastType = AirPlayerData.CAST_NONE;
+            }
+        }
+
+        // Toggle [V] Full-Body Wind Monster + [Z] Long Blink + [X] Cyclone + [C] Tempest Barrage
         while (AirSteppersClientEvents.WIND_MONSTER_KEY.consumeClick()) {
             if (AirSteppersItem.isWearing(player)) {
                 ModNetworking.sendToServer(ModNetworking.ACTION_TOGGLE_MONSTER, 0.0F);
+                startLocalCast(AirPlayerData.CAST_Q_SURGE, 16);
             }
         }
         while (AirSteppersClientEvents.GALE_BLINK_KEY.consumeClick()) {
             if (AirSteppersItem.isWearing(player)) {
                 ModNetworking.sendToServer(ModNetworking.ACTION_Z_GALE_BLINK, 0.0F);
+                startLocalCast(AirPlayerData.CAST_Z_BLINK, 10);
             }
         }
         while (AirSteppersClientEvents.CYCLONE_PULL_KEY.consumeClick()) {
             if (AirSteppersItem.isWearing(player)) {
                 ModNetworking.sendToServer(ModNetworking.ACTION_X_CYCLONE_PULL, 0.0F);
+                startLocalCast(AirPlayerData.CAST_X_CYCLONE, 16);
             }
         }
         while (AirSteppersClientEvents.TEMPEST_BARRAGE_KEY.consumeClick()) {
             if (AirSteppersItem.isWearing(player)) {
                 ModNetworking.sendToServer(ModNetworking.ACTION_C_TEMPEST_BARRAGE, 0.0F);
+                startLocalCast(AirPlayerData.CAST_C_BARRAGE, 16);
             }
         }
 
@@ -159,7 +218,6 @@ public final class AirInputController {
                         0.0, 0.02, 0.0);
             }
         } else {
-            // Case A: Currently Rocket Flying (Spacebar is OFF) -> pressing Spacebar stops flight cleanly!
             if (data.flightState == AirPlayerData.FLIGHT_ROCKET) {
                 if (jumpDown && !prevJumpDown) {
                     ModNetworking.sendToServer(ModNetworking.ACTION_STOP_FLIGHT, 0.0F);
@@ -169,9 +227,7 @@ public final class AirInputController {
                     hoveringNow = false;
                 }
             } else {
-                // Case B: Mid-air Idle or Hovering
                 if (jumpDown && !prevJumpDown) {
-                    // Fresh tap in mid-air -> INFINITE Air Jump!
                     ModNetworking.sendToServer(ModNetworking.ACTION_AIR_JUMP, 0.0F);
                     Vec3 cur = player.getDeltaMovement();
                     player.setDeltaMovement(cur.x, data.monsterActive ? 1.18 : 0.86, cur.z);
@@ -179,7 +235,6 @@ public final class AirInputController {
                     hoveringNow = false;
                 } else if (jumpDown) {
                     jumpHoldAirTicks++;
-                    // Continue holding Space in air -> Hover smoothly in place!
                     if (jumpHoldAirTicks == 6) {
                         hoveringNow = true;
                         ModNetworking.sendToServer(ModNetworking.ACTION_START_HOVER, 0.0F);
@@ -189,7 +244,6 @@ public final class AirInputController {
                         player.setDeltaMovement(v.x * 0.78, Math.max(-0.015, v.y * 0.45), v.z * 0.78);
                     }
                 } else {
-                    // Released Spacebar! If we were hovering -> LAUNCH INTO ROCKET FLIGHT!
                     if (hoveringNow || data.flightState == AirPlayerData.FLIGHT_HOVER) {
                         hoveringNow = false;
                         ModNetworking.sendToServer(ModNetworking.ACTION_LAUNCH_ROCKET, 0.0F);
@@ -202,7 +256,6 @@ public final class AirInputController {
         }
         prevJumpDown = jumpDown;
 
-        // Smooth Superman rocket banking tilt & responsive client prediction while flying
         float yawDelta = Mth.wrapDegrees(player.getYRot() - prevYaw);
         prevYaw = player.getYRot();
         if (data.flightState == AirPlayerData.FLIGHT_ROCKET) {
@@ -229,9 +282,13 @@ public final class AirInputController {
                 leftHolding = true;
                 leftHoldTicks = 0;
                 if (data.tendrilActive && (data.hasGrabbedBlock() || data.grabbedEntityId != -1)) {
-                    ModNetworking.sendToServer(ModNetworking.ACTION_THROW_GRABBED, 0.0F);
+                    Vec3 flick = computeFlickVelocity();
+                    ModNetworking.sendToServer(ModNetworking.ACTION_THROW_GRABBED, 0.0F,
+                            (float) flick.x, (float) flick.y, (float) flick.z);
+                    startLocalCast(AirPlayerData.CAST_TENDRIL_THROW, 11);
                     rightHolding = false;
                     leftHolding = false;
+                    clearTipHistory();
                     return;
                 }
             } else {
@@ -247,27 +304,40 @@ public final class AirInputController {
         } else if (leftHolding) {
             if (leftHoldTicks >= 11) {
                 ModNetworking.sendToServer(ModNetworking.ACTION_FIRE_SLICE, 0.0F);
+                startLocalCast(AirPlayerData.CAST_CRESCENT, 14);
             } else {
                 ModNetworking.sendToServer(ModNetworking.ACTION_FIRE_LANCE, 0.0F);
+                startLocalCast(AirPlayerData.CAST_LANCE, 10);
             }
             leftHolding = false;
             leftHoldTicks = 0;
             data.leftChargeTicks = 0;
         }
 
-        // --- 3. EMPTY-HAND RIGHT CLICK: SMOOTH SHORTER WIND TENDRIL (SCROLL LENGTH) ---
+        // --- 3. EMPTY-HAND RIGHT CLICK: WIND TENDRIL WITH REAL FLICK-THROW PHYSICS ---
         boolean rightDown = mc.screen == null && emptyMain
                 && GLFW.glfwGetMouseButton(mc.getWindow().getWindow(), GLFW.GLFW_MOUSE_BUTTON_RIGHT) == GLFW.GLFW_PRESS;
 
         if (rightDown) {
             if (!rightHolding) {
                 rightHolding = true;
+                clearTipHistory();
                 localTendrilLength = Mth.clamp(localTendrilLength, 3.0F, data.getMaxTendrilLength());
                 ModNetworking.sendToServer(ModNetworking.ACTION_START_TENDRIL, localTendrilLength);
             }
+            // Record live world-space tip position every tick so releasing mid-flick flings blocks & mobs cleanly!
+            float len = data.tendrilLength > 1.0F ? data.tendrilLength : localTendrilLength;
+            Vec3 currentTip = player.getEyePosition().add(player.getLookAngle().normalize().scale(len));
+            pushTipSample(currentTip);
         } else if (rightHolding) {
             rightHolding = false;
-            ModNetworking.sendToServer(ModNetworking.ACTION_RELEASE_TENDRIL, 0.0F);
+            Vec3 flick = computeFlickVelocity();
+            clearTipHistory();
+            ModNetworking.sendToServer(ModNetworking.ACTION_RELEASE_TENDRIL, 0.0F,
+                    (float) flick.x, (float) flick.y, (float) flick.z);
+            if (flick.length() > 0.14) {
+                startLocalCast(AirPlayerData.CAST_TENDRIL_THROW, 11);
+            }
         }
     }
 
@@ -280,7 +350,7 @@ public final class AirInputController {
         }
         AirPlayerData data = player.getData(ModAttachments.AIR_DATA);
         if (rightHolding || data.tendrilActive) {
-            float delta = (float) event.getScrollDeltaY() * 1.15F;
+            float delta = (float) event.getScrollDeltaY() * (data.monsterActive ? 1.65F : 1.15F);
             localTendrilLength = Mth.clamp(localTendrilLength + delta, 2.5F, data.getMaxTendrilLength());
             data.tendrilLength = localTendrilLength;
             ModNetworking.sendToServer(ModNetworking.ACTION_UPDATE_TENDRIL_LENGTH, localTendrilLength);
@@ -297,15 +367,16 @@ public final class AirInputController {
         PoseStack pose = event.getPoseStack();
         float t = player.tickCount + event.getPartialTick();
 
-        if (player.onGround() && data.flightState == AirPlayerData.FLIGHT_IDLE && !player.isCrouching()) {
+        if (player.onGround() && data.flightState == AirPlayerData.FLIGHT_IDLE && !player.isCrouching() && !data.monsterActive) {
             float speedSq = (float) player.getDeltaMovement().horizontalDistanceSqr();
             float idleFactor = Mth.clamp(1.0F - speedSq * 24.0F, 0.15F, 1.0F);
             float bounce = Math.abs(Mth.sin(t * 0.24F)) * 0.14F * idleFactor;
             pose.translate(0.0, bounce, 0.0);
         }
 
+        // Suspend player cleanly inside the Full-Body Wind Monster's open ribcage (+0.75 blocks up so monster feet plant right on ground!)
         if (data.monsterActive && data.flightState != AirPlayerData.FLIGHT_ROCKET) {
-            float hover = 0.30F + Mth.sin(t * 0.14F) * 0.10F;
+            float hover = 0.75F + Mth.sin(t * 0.14F) * 0.06F;
             pose.translate(0.0, hover, 0.0);
         }
 
@@ -331,164 +402,416 @@ public final class AirInputController {
 
         AirPlayerData data = player.getData(ModAttachments.AIR_DATA);
         boolean isFlying = data.flightState == AirPlayerData.FLIGHT_ROCKET;
+        boolean emptyMain = player.getMainHandItem().isEmpty();
+        boolean hasCustomHands = emptyMain && (
+                isFlying
+                || data.monsterActive
+                || localCastTicks > 0
+                || data.leftChargeTicks > 0
+                || rightHolding
+                || data.tendrilActive
+        );
 
-        // While Rocket Flying with empty hand, cancel off-hand so our custom dual outstretched flight hands render cleanly!
+        // Cancel off-hand when our custom dual-hand choreography is active (zero overlap!)
         if (event.getHand() != InteractionHand.MAIN_HAND) {
-            if (isFlying && player.getMainHandItem().isEmpty() && event.getItemStack().isEmpty()) {
+            if (hasCustomHands && event.getItemStack().isEmpty()) {
                 event.setCanceled(true);
             }
+            return;
+        }
+
+        if (!event.getItemStack().isEmpty()) {
             return;
         }
 
         float pt = event.getPartialTick();
         float t = player.tickCount + pt;
         PoseStack pose = event.getPoseStack();
+        MultiBufferSource buffer = event.getMultiBufferSource();
+        int light = event.getPackedLight();
 
-        // 0. ROCKET FLIGHT FIRST-PERSON POSE: BOTH hands sticking straight out in front & actively moving/banking in the rushing wind!
-        if (isFlying && event.getItemStack().isEmpty()) {
+        // 0. ROCKET FLIGHT FIRST-PERSON POSE: Both hands outstretched forward & moving/banking in the rushing wind!
+        if (isFlying) {
             event.setCanceled(true);
             PlayerRenderer playerRenderer = (PlayerRenderer) mc.getEntityRenderDispatcher().getRenderer(player);
-            int light = event.getPackedLight();
             float bank = data.bankingRoll;
 
             for (int sideSign : new int[]{-1, 1}) {
                 boolean isRight = sideSign > 0;
-                // Dynamic living turbulence & wind-swimming motion in the slipstream!
-                float waveY = Mth.sin(t * 0.42F + sideSign * 1.4F) * 0.045F + Mth.cos(t * 0.78F) * 0.015F;
+                float waveY = Mth.sin(t * 0.42F + sideSign * 1.4F) * 0.042F + Mth.cos(t * 0.78F) * 0.014F;
                 float waveX = Mth.cos(t * 0.36F + sideSign * 0.9F) * 0.032F;
                 float bankLift = -sideSign * (bank * 0.0045F);
-                float steerPitch = Mth.sin(t * 0.34F + sideSign) * 7.5F;
-                float steerYaw = sideSign * (-10.0F + Mth.cos(t * 0.28F) * 6.0F);
+                float steerPitch = Mth.sin(t * 0.34F + sideSign) * 7.0F;
+                float steerYaw = sideSign * (10.0F + Mth.cos(t * 0.28F) * 6.0F);
 
                 pose.pushPose();
-                // Both arms extended boldly forward in front of the camera!
-                pose.translate(sideSign * 0.42F + waveX, -0.34F + waveY + bankLift, -0.78F + Mth.sin(t * 0.5F + sideSign) * 0.035F);
-                pose.mulPose(Axis.ZP.rotationDegrees(bank * 0.55F + sideSign * 14.0F));
+                // Shoulder sits naturally near player body (z=-0.16), arm reaches boldly forward to z=-0.92!
+                pose.translate(sideSign * 0.46F + waveX, -0.34F + waveY + bankLift, -0.16F + Mth.sin(t * 0.5F + sideSign) * 0.035F);
+                pose.mulPose(Axis.ZP.rotationDegrees(bank * 0.55F - sideSign * 10.0F));
                 pose.mulPose(Axis.YP.rotationDegrees(steerYaw));
-                pose.mulPose(Axis.XP.rotationDegrees(82.0F + steerPitch));
+                pose.mulPose(Axis.XP.rotationDegrees(-86.0F + steerPitch));
                 pose.scale(0.92F, 0.92F, 0.92F);
 
-                // Render actual skinned player hand reaching forward!
-                if (isRight) {
-                    playerRenderer.renderRightHand(pose, event.getMultiBufferSource(), light, player);
-                } else {
-                    playerRenderer.renderLeftHand(pose, event.getMultiBufferSource(), light, player);
-                }
-
-                // Wrap outstretched hand in silky pure-white rushing wind aura sheath!
-                pose.pushPose();
-                float armCx = isRight ? (-6.0F / 16.0F) : (6.0F / 16.0F);
-                pose.translate(armCx, 6.0F / 16.0F, 0.0F);
-                VertexConsumer auraVc = event.getMultiBufferSource().getBuffer(RenderType.breezeWind(
-                        AirEntityRenderers.WIND_FLOW_TEX,
-                        (t * 0.06F) % 1.0F,
-                        (-t * 0.24F) % 1.0F
-                ));
-                AirEntityRenderers.drawGlowingBox(pose, auraVc,
-                        2.55F / 16.0F, 6.55F / 16.0F, 2.55F / 16.0F,
-                        252, 253, 255, 165);
-                pose.popPose();
-
+                renderSkinnedHandWithAura(playerRenderer, player, pose, buffer, light, isRight, t, 0.45F, data.monsterActive);
                 pose.popPose();
             }
+            return;
         }
-        // 1. Clean see-through pure-white wind aura sheath wrapping OUTSIDE your actual hand when not rocket flying!
-        else if (event.getItemStack().isEmpty()) {
-            boolean isRight = player.getMainArm() == HumanoidArm.RIGHT;
-            float f = isRight ? 1.0F : -1.0F;
-            float equip = event.getEquipProgress();
-            float swing = event.getSwingProgress();
-            float f1 = Mth.sqrt(swing);
-            float f2 = -0.3F * Mth.sin(f1 * Mth.PI);
-            float f3 = 0.4F * Mth.sin(f1 * Mth.TWO_PI);
-            float f4 = -0.4F * Mth.sin(swing * Mth.PI);
-            float f5 = Mth.sin(swing * swing * Mth.PI);
-            float f6 = Mth.sin(f1 * Mth.PI);
+
+        // 1. CUSTOM ANIMATED DUAL-HAND CHOREOGRAPHY (All Attacks, Charge, Tendril & Clean Non-Clipping Monster Form!)
+        if (hasCustomHands) {
+            event.setCanceled(true);
+            PlayerRenderer playerRenderer = (PlayerRenderer) mc.getEntityRenderDispatcher().getRenderer(player);
 
             float chargeFrac = Mth.clamp(data.leftChargeTicks / 12.0F, 0.0F, 1.0F);
-            int innerAlpha = (int) Mth.clamp(110 + chargeFrac * 115 + (data.monsterActive ? 35 : 0), 90, 235);
-            int outerAlpha = (int) Mth.clamp(55 + chargeFrac * 70 + (data.monsterActive ? 25 : 0), 45, 145);
+            float castProg = localCastTicks > 0
+                    ? Mth.clamp(1.0F - ((localCastTicks - pt) / (float) localCastDuration), 0.0F, 1.0F)
+                    : 0.0F;
+            boolean monster = data.monsterActive;
 
+            // Default clean low combat stance: shoulder tucked at z=-0.14, fist reaching cleanly forward to z=-0.78!
+            // Zero view obstruction, zero camera clipping!
+            float rx = monster ? 0.52F : 0.48F;
+            float ry = monster ? -0.46F : -0.44F;
+            float rz = -0.14F;
+            float rPitch = -74.0F;
+            float rYaw = 12.0F;
+            float rRoll = -10.0F;
+
+            float lx = monster ? -0.52F : -0.54F;
+            float ly = monster ? -0.46F : -0.52F;
+            float lz = -0.14F;
+            float lPitch = -74.0F;
+            float lYaw = -12.0F;
+            float lRoll = 10.0F;
+
+            float idleSway = Mth.sin(t * 0.16F) * 0.016F;
+            ry += idleSway;
+            ly -= idleSway * 0.85F;
+
+            boolean renderLeftHand = monster || localCastTicks > 0 || chargeFrac > 0.05F || rightHolding || data.tendrilActive;
+
+            // Active Right-Click Tendril reaching grip pose
+            if (rightHolding || data.tendrilActive) {
+                float gripPulse = Mth.sin(t * 0.32F) * 0.015F;
+                rx = 0.36F;
+                ry = -0.32F + gripPulse;
+                rz = -0.22F;
+                rPitch = -86.0F + Mth.sin(t * 0.25F) * 3.0F;
+                rYaw = 8.0F;
+                rRoll = -14.0F;
+
+                lx = -0.54F;
+                ly = -0.52F;
+                lz = -0.10F;
+                lPitch = -64.0F;
+                lYaw = -18.0F;
+                lRoll = 16.0F;
+            }
+
+            // Left-Click Hold Charging Crescent Slash (coils back & gathers pure-white gale energy!)
+            if (chargeFrac > 0.01F && localCastTicks == 0) {
+                float shake = chargeFrac > 0.75F ? Mth.sin(t * 2.2F) * 0.014F : 0.0F;
+                rx = Mth.lerp(chargeFrac, rx, 0.68F) + shake;
+                ry = Mth.lerp(chargeFrac, ry, -0.28F) + shake * 0.6F;
+                rz = Mth.lerp(chargeFrac, rz, -0.02F);
+                rPitch = Mth.lerp(chargeFrac, rPitch, -58.0F);
+                rYaw = Mth.lerp(chargeFrac, rYaw, -36.0F);
+                rRoll = Mth.lerp(chargeFrac, rRoll, -32.0F);
+
+                lx = Mth.lerp(chargeFrac, lx, -0.42F);
+                ly = Mth.lerp(chargeFrac, ly, -0.38F);
+                lz = Mth.lerp(chargeFrac, lz, -0.22F);
+                lPitch = Mth.lerp(chargeFrac, lPitch, -84.0F);
+                lYaw = Mth.lerp(chargeFrac, lYaw, -14.0F);
+            }
+
+            // Active Attack Choreography (crisp eased motions on EVERY ability!)
+            if (localCastTicks > 0) {
+                float p = castProg;
+                float snap = Mth.sin(p * Mth.PI);
+                float fastOut = p < 0.35F ? (p / 0.35F) : Mth.clamp(1.0F - (p - 0.35F) / 0.65F, 0.0F, 1.0F);
+                float easeOut = 1.0F - (1.0F - fastOut) * (1.0F - fastOut);
+
+                switch (localCastType) {
+                    case AirPlayerData.CAST_LANCE -> {
+                        // Crisp forward palm-thrust punch with right hand, left counter-balances!
+                        rx = Mth.lerp(easeOut, 0.48F, 0.20F);
+                        ry = Mth.lerp(easeOut, -0.44F, -0.26F);
+                        rz = Mth.lerp(easeOut, -0.14F, -0.52F);
+                        rPitch = Mth.lerp(easeOut, -74.0F, -92.0F);
+                        rYaw = Mth.lerp(easeOut, 12.0F, 18.0F);
+                        rRoll = Mth.lerp(easeOut, -10.0F, 24.0F);
+
+                        lx = -0.56F;
+                        ly = Mth.lerp(easeOut, -0.52F, -0.60F);
+                        lz = Mth.lerp(easeOut, -0.14F, 0.02F);
+                        lPitch = -58.0F;
+                    }
+                    case AirPlayerData.CAST_CRESCENT -> {
+                        // Sweeping horizontal wind-blade slash right-to-left across the screen!
+                        float sweep = Mth.clamp(p * 1.45F, 0.0F, 1.0F);
+                        float easeSweep = 1.0F - (1.0F - sweep) * (1.0F - sweep);
+                        float settle = p > 0.72F ? (p - 0.72F) / 0.28F : 0.0F;
+                        rx = Mth.lerp(settle, Mth.lerp(easeSweep, 0.68F, -0.26F), 0.48F);
+                        ry = Mth.lerp(settle, -0.26F - Mth.sin(easeSweep * Mth.PI) * 0.12F, -0.44F);
+                        rz = Mth.lerp(settle, -0.28F - Mth.sin(easeSweep * Mth.PI) * 0.22F, -0.14F);
+                        rPitch = Mth.lerp(settle, -88.0F, -74.0F);
+                        rYaw = Mth.lerp(settle, Mth.lerp(easeSweep, -44.0F, 58.0F), 12.0F);
+                        rRoll = Mth.lerp(settle, Mth.lerp(easeSweep, -42.0F, 48.0F), -10.0F);
+
+                        lx = -0.56F;
+                        ly = -0.54F;
+                        lz = -0.04F;
+                        lPitch = -56.0F;
+                    }
+                    case AirPlayerData.CAST_Q_SURGE -> {
+                        // Both hands slam inward to chest then thrust powerfully wide & forward as the Wind Monster surges out!
+                        if (p < 0.28F) {
+                            float k = p / 0.28F;
+                            rx = Mth.lerp(k, 0.50F, 0.22F);
+                            lx = -rx;
+                            ry = Mth.lerp(k, -0.45F, -0.32F);
+                            ly = ry;
+                            rz = Mth.lerp(k, -0.14F, -0.04F);
+                            lz = rz;
+                            rYaw = Mth.lerp(k, 12.0F, 34.0F);
+                            lYaw = -rYaw;
+                            rPitch = -76.0F;
+                            lPitch = -76.0F;
+                        } else {
+                            float k = (p - 0.28F) / 0.72F;
+                            float thrust = Mth.sin(k * Mth.PI);
+                            rx = Mth.lerp(thrust, 0.50F, 0.42F);
+                            lx = -rx;
+                            ry = Mth.lerp(thrust, -0.45F, -0.24F);
+                            ly = ry;
+                            rz = Mth.lerp(thrust, -0.14F, -0.56F);
+                            lz = rz;
+                            rPitch = Mth.lerp(thrust, -74.0F, -94.0F);
+                            lPitch = rPitch;
+                            rYaw = Mth.lerp(thrust, 12.0F, -18.0F);
+                            lYaw = -rYaw;
+                            rRoll = Mth.lerp(thrust, -10.0F, 28.0F);
+                            lRoll = -rRoll;
+                        }
+                    }
+                    case AirPlayerData.CAST_Z_BLINK -> {
+                        // High-speed wind-step: both hands sweep sharply backward as you blink forward!
+                        rx = 0.56F + snap * 0.14F;
+                        lx = -rx;
+                        ry = -0.46F - snap * 0.14F;
+                        ly = ry;
+                        rz = -0.14F + snap * 0.26F;
+                        lz = rz;
+                        rPitch = -74.0F + snap * 32.0F;
+                        lPitch = rPitch;
+                        rYaw = 12.0F - snap * 24.0F;
+                        lYaw = -rYaw;
+                    }
+                    case AirPlayerData.CAST_X_CYCLONE -> {
+                        // Both hands coil low inward then heave violently UPWARD launching mobs sky-high!
+                        if (p < 0.36F) {
+                            float k = p / 0.36F;
+                            rx = Mth.lerp(k, 0.50F, 0.26F);
+                            lx = -rx;
+                            ry = Mth.lerp(k, -0.46F, -0.64F);
+                            ly = ry;
+                            rz = -0.18F;
+                            lz = -0.18F;
+                            rPitch = -98.0F;
+                            lPitch = -98.0F;
+                        } else {
+                            float k = (p - 0.36F) / 0.64F;
+                            float heave = Mth.sin(k * Mth.PI);
+                            rx = Mth.lerp(heave, 0.50F, 0.40F);
+                            lx = -rx;
+                            ry = Mth.lerp(heave, -0.46F, -0.12F);
+                            ly = ry;
+                            rz = Mth.lerp(heave, -0.14F, -0.34F);
+                            lz = rz;
+                            rPitch = Mth.lerp(heave, -74.0F, -36.0F);
+                            lPitch = rPitch;
+                            rRoll = Mth.lerp(heave, -10.0F, 24.0F);
+                            lRoll = -rRoll;
+                        }
+                    }
+                    case AirPlayerData.CAST_C_BARRAGE -> {
+                        // Rapid alternating left-right cross-slash combo!
+                        float wave = Mth.sin(p * Mth.TWO_PI * 1.5F);
+                        float amp = Mth.sin(p * Mth.PI);
+                        rx = 0.44F + wave * 0.28F * amp;
+                        lx = -0.44F + wave * 0.28F * amp;
+                        ry = -0.34F + wave * 0.10F * amp;
+                        ly = -0.34F - wave * 0.10F * amp;
+                        rz = -0.24F - Math.abs(wave) * 0.24F * amp;
+                        lz = -0.24F - Math.abs(wave) * 0.24F * amp;
+                        rPitch = -86.0F;
+                        lPitch = -86.0F;
+                        rYaw = wave * 42.0F * amp;
+                        lYaw = -wave * 42.0F * amp;
+                        rRoll = -wave * 32.0F * amp;
+                        lRoll = wave * 32.0F * amp;
+                    }
+                    case AirPlayerData.CAST_TENDRIL_THROW -> {
+                        // Snappy whip-flick throw follow-through!
+                        rx = Mth.lerp(easeOut, 0.44F, -0.04F);
+                        ry = Mth.lerp(easeOut, -0.34F, -0.18F);
+                        rz = Mth.lerp(easeOut, -0.18F, -0.52F);
+                        rPitch = Mth.lerp(easeOut, -76.0F, -98.0F);
+                        rYaw = Mth.lerp(easeOut, -18.0F, 42.0F);
+                        rRoll = Mth.lerp(easeOut, -20.0F, 40.0F);
+                    }
+                    case AirPlayerData.CAST_AIR_DASH -> {
+                        // Forward dash: sweep hands back; Backward dash: thrust palms forward!
+                        float dir = lastDashSign;
+                        rx = 0.52F + snap * 0.10F;
+                        lx = -rx;
+                        ry = -0.44F - dir * snap * 0.08F;
+                        ly = ry;
+                        rz = -0.16F + dir * snap * 0.24F;
+                        lz = rz;
+                        rPitch = -76.0F + dir * snap * 24.0F;
+                        lPitch = rPitch;
+                    }
+                    default -> {
+                    }
+                }
+            }
+
+            float auraIntensity = Mth.clamp(chargeFrac + (localCastTicks > 0 ? 0.55F : 0.0F) + (monster ? 0.35F : 0.0F), 0.15F, 1.0F);
+
+            // Render Right Hand (always visible)
             pose.pushPose();
-            // Exact vanilla ItemInHandRenderer.renderPlayerArm transform -> 100% locked to your real hand!
-            pose.translate(f * (f2 + 0.64000005F), f3 - 0.6F + equip * -0.6F, f4 - 0.71999997F);
-            pose.mulPose(Axis.YP.rotationDegrees(f * 45.0F));
-            pose.mulPose(Axis.YP.rotationDegrees(f * f6 * 70.0F));
-            pose.mulPose(Axis.ZP.rotationDegrees(f * f5 * -20.0F));
-            pose.translate(f * -1.0F, 3.6F, 3.5F);
-            pose.mulPose(Axis.ZP.rotationDegrees(f * 120.0F));
-            pose.mulPose(Axis.XP.rotationDegrees(200.0F));
-            pose.mulPose(Axis.YP.rotationDegrees(f * -135.0F));
-            pose.translate(f * 5.6F, 0.0F, 0.0F);
-
-            // Match exact PlayerModel arm pivot offset: rightArm at (-5/16, 2/16, 0), leftArm at (+5/16, 2/16, 0)
-            // Arm geometry spans x: [-3..1]/16 (right) or [-1..3]/16 (left), y: [-2..10]/16, z: [-2..2]/16
-            float armCenterX = isRight ? (-6.0F / 16.0F) : (6.0F / 16.0F);
-            float armCenterY = 6.0F / 16.0F;
-            pose.translate(armCenterX, armCenterY, 0.0F);
-
-            // Inner silky see-through wind aura sheath (sits cleanly OUTSIDE the hand skin — never clips inside!)
-            VertexConsumer innerVc = event.getMultiBufferSource().getBuffer(RenderType.breezeWind(
-                    AirEntityRenderers.WIND_FLOW_TEX,
-                    (t * (0.025F + chargeFrac * 0.06F)) % 1.0F,
-                    (-t * (0.075F + chargeFrac * 0.14F)) % 1.0F
-            ));
-            AirEntityRenderers.drawGlowingBox(pose, innerVc,
-                    2.48F / 16.0F, 6.45F / 16.0F, 2.48F / 16.0F,
-                    250, 252, 255, innerAlpha);
-
-            // Outer soft glowing mist halo floating slightly further around the hand!
-            VertexConsumer outerVc = event.getMultiBufferSource().getBuffer(RenderType.breezeWind(
-                    AirEntityRenderers.WIND_FLOW_TEX,
-                    (-t * (0.02F + chargeFrac * 0.05F)) % 1.0F,
-                    (-t * (0.11F + chargeFrac * 0.18F)) % 1.0F
-            ));
-            float breathe = 1.0F + Mth.sin(t * 0.16F) * 0.03F + chargeFrac * 0.10F;
-            AirEntityRenderers.drawGlowingBox(pose, outerVc,
-                    (2.95F / 16.0F) * breathe, (6.85F / 16.0F) * breathe, (2.95F / 16.0F) * breathe,
-                    240, 244, 252, outerAlpha);
-
+            pose.translate(rx, ry, rz);
+            pose.mulPose(Axis.ZP.rotationDegrees(rRoll));
+            pose.mulPose(Axis.YP.rotationDegrees(rYaw));
+            pose.mulPose(Axis.XP.rotationDegrees(rPitch));
+            pose.scale(0.84F, 0.84F, 0.84F);
+            renderSkinnedHandWithAura(playerRenderer, player, pose, buffer, light, true, t, auraIntensity, monster);
             pose.popPose();
+
+            // Render Left Hand when casting, charging, tendril, or in Monster Form
+            if (renderLeftHand) {
+                pose.pushPose();
+                pose.translate(lx, ly, lz);
+                pose.mulPose(Axis.ZP.rotationDegrees(lRoll));
+                pose.mulPose(Axis.YP.rotationDegrees(lYaw));
+                pose.mulPose(Axis.XP.rotationDegrees(lPitch));
+                pose.scale(0.84F, 0.84F, 0.84F);
+                renderSkinnedHandWithAura(playerRenderer, player, pose, buffer, light, false, t, auraIntensity, monster);
+                pose.popPose();
+            }
+            return;
         }
 
-        // 2. FIRST-PERSON GHOST FORM ([V]) & [Q] MONSTER SURGE CLAWED SPECTRAL FOREARMS!
-        // Makes Ghost Form unmistakably felt and seen right in first-person!
-        if (data.monsterActive || data.qSurgeTicks > 0) {
-            float emerge = data.monsterActive
-                    ? Mth.clamp((data.ghostEmergeTicks + pt) / 14.0F, 0.05F, 1.0F)
-                    : Mth.sin((data.qSurgeTicks / 24.0F) * Mth.PI);
-            float ease = 1.0F - (1.0F - emerge) * (1.0F - emerge);
-            float surgeFwd = data.qSurgeTicks > 0 ? Mth.sin((data.qSurgeTicks / 24.0F) * Mth.PI) * 0.42F : 0.0F;
+        // 2. IDLE IN NORMAL FORM: Vanilla right hand + clean see-through pure-white wind aura sheath hugging outside!
+        boolean isRight = player.getMainArm() == HumanoidArm.RIGHT;
+        float f = isRight ? 1.0F : -1.0F;
+        float equip = event.getEquipProgress();
+        float swing = event.getSwingProgress();
+        float f1 = Mth.sqrt(swing);
+        float f2 = -0.3F * Mth.sin(f1 * Mth.PI);
+        float f3 = 0.4F * Mth.sin(f1 * Mth.TWO_PI);
+        float f4 = -0.4F * Mth.sin(swing * Mth.PI);
+        float f5 = Mth.sin(swing * swing * Mth.PI);
+        float f6 = Mth.sin(f1 * Mth.PI);
 
-            VertexConsumer ghostVc = event.getMultiBufferSource().getBuffer(RenderType.breezeWind(
-                    AirEntityRenderers.WIND_FLOW_TEX,
-                    (t * 0.03F) % 1.0F,
-                    (-t * 0.14F) % 1.0F
-            ));
-            for (int sideSign : new int[]{-1, 1}) {
+        pose.pushPose();
+        pose.translate(f * (f2 + 0.64000005F), f3 - 0.6F + equip * -0.6F, f4 - 0.71999997F);
+        pose.mulPose(Axis.YP.rotationDegrees(f * 45.0F));
+        pose.mulPose(Axis.YP.rotationDegrees(f * f6 * 70.0F));
+        pose.mulPose(Axis.ZP.rotationDegrees(f * f5 * -20.0F));
+        pose.translate(f * -1.0F, 3.6F, 3.5F);
+        pose.mulPose(Axis.ZP.rotationDegrees(f * 120.0F));
+        pose.mulPose(Axis.XP.rotationDegrees(200.0F));
+        pose.mulPose(Axis.YP.rotationDegrees(f * -135.0F));
+        pose.translate(f * 5.6F, 0.0F, 0.0F);
+
+        float armCenterX = isRight ? (-6.0F / 16.0F) : (6.0F / 16.0F);
+        pose.translate(armCenterX, 6.0F / 16.0F, 0.0F);
+
+        VertexConsumer innerVc = buffer.getBuffer(RenderType.breezeWind(
+                AirEntityRenderers.WIND_FLOW_TEX,
+                (t * 0.025F) % 1.0F,
+                (-t * 0.075F) % 1.0F
+        ));
+        AirEntityRenderers.drawGlowingBox(pose, innerVc,
+                2.48F / 16.0F, 6.45F / 16.0F, 2.48F / 16.0F,
+                250, 252, 255, 115);
+
+        VertexConsumer outerVc = buffer.getBuffer(RenderType.breezeWind(
+                AirEntityRenderers.WIND_FLOW_TEX,
+                (-t * 0.02F) % 1.0F,
+                (-t * 0.11F) % 1.0F
+        ));
+        float breathe = 1.0F + Mth.sin(t * 0.16F) * 0.03F;
+        AirEntityRenderers.drawGlowingBox(pose, outerVc,
+                (2.95F / 16.0F) * breathe, (6.85F / 16.0F) * breathe, (2.95F / 16.0F) * breathe,
+                240, 244, 252, 58);
+
+        pose.popPose();
+    }
+
+    /**
+     * Renders the player's actual skinned arm centered at X=0 (shoulder at Y=0, fist at Y=+12/16),
+     * wrapped cleanly OUTSIDE with a see-through pure-white wind aura sheath.
+     * In Monster Form, also fits sleek, non-clipping translucent spectral wind talons directly off the fingertips!
+     */
+    private static void renderSkinnedHandWithAura(
+            PlayerRenderer playerRenderer,
+            AbstractClientPlayer player,
+            PoseStack pose,
+            MultiBufferSource buffer,
+            int light,
+            boolean isRight,
+            float t,
+            float intensity,
+            boolean monsterClaws
+    ) {
+        // Center PlayerModel arm horizontally at X=0 so caller translations are exact screen-space pivots
+        pose.pushPose();
+        pose.translate(isRight ? (6.0F / 16.0F) : (-6.0F / 16.0F), 0.0F, 0.0F);
+
+        // Pass 1: Actual player skinned hand
+        if (isRight) {
+            playerRenderer.renderRightHand(pose, buffer, light, player);
+        } else {
+            playerRenderer.renderLeftHand(pose, buffer, light, player);
+        }
+
+        // Pass 2: Sleek see-through wind aura sheath + optional Monster Form fingertip wind-claws (single VertexConsumer!)
+        pose.pushPose();
+        float armCx = isRight ? (-6.0F / 16.0F) : (6.0F / 16.0F);
+        pose.translate(armCx, 6.0F / 16.0F, 0.0F);
+
+        int alpha = (int) Mth.clamp(115 + intensity * 105, 100, 225);
+        VertexConsumer auraVc = buffer.getBuffer(RenderType.breezeWind(
+                AirEntityRenderers.WIND_FLOW_TEX,
+                (t * (0.035F + intensity * 0.05F)) % 1.0F,
+                (-t * (0.12F + intensity * 0.14F)) % 1.0F
+        ));
+        AirEntityRenderers.drawGlowingBox(pose, auraVc,
+                2.52F / 16.0F, 6.48F / 16.0F, 2.52F / 16.0F,
+                250, 252, 255, alpha);
+
+        // Sleek Monster Form translucent spectral wind talons extending smoothly off your fingertips!
+        if (monsterClaws) {
+            for (int c = -1; c <= 1; c++) {
+                float cx = c * (1.25F / 16.0F);
+                float clawLen = (c == 0 ? 3.5F : 2.8F) / 16.0F;
                 pose.pushPose();
-                // Towering translucent pure-white ghostly claws framing the outer left & right screen edges
-                float sway = Mth.sin(t * 0.14F + sideSign) * 0.025F;
-                pose.translate(sideSign * (0.92F - ease * 0.14F), -0.62F + ease * 0.18F + sway, -0.88F - surgeFwd);
-                pose.mulPose(Axis.YP.rotationDegrees(-sideSign * 22.0F));
-                pose.mulPose(Axis.XP.rotationDegrees(-26.0F - surgeFwd * 40.0F));
-                pose.mulPose(Axis.ZP.rotationDegrees(sideSign * 16.0F));
-                float sc = 0.55F + ease * 0.45F;
-                pose.scale(sc, sc, sc);
-
-                // Spectral forearm & palm
-                AirEntityRenderers.drawGlowingBox(pose, ghostVc, 0.13F, 0.11F, 0.34F, 245, 248, 255, (int) (ease * 155));
-                // 3 elongated razor-white spectral monster claws reaching forward!
-                for (int c = -1; c <= 1; c++) {
-                    pose.pushPose();
-                    pose.translate(c * 0.075F, 0.04F, -0.34F);
-                    pose.mulPose(Axis.XP.rotationDegrees(22.0F));
-                    AirEntityRenderers.drawGlowingBox(pose, ghostVc, 0.026F, 0.026F, 0.22F, 255, 255, 255, (int) (ease * 210));
-                    pose.popPose();
-                }
+                pose.translate(cx, (6.3F / 16.0F) + clawLen * 0.5F, -0.015F);
+                pose.mulPose(Axis.XP.rotationDegrees(-12.0F));
+                pose.mulPose(Axis.ZP.rotationDegrees(c * -7.0F));
+                AirEntityRenderers.drawGlowingBox(pose, auraVc,
+                        0.36F / 16.0F, clawLen * 0.55F, 0.36F / 16.0F,
+                        255, 255, 255, 205);
                 pose.popPose();
             }
         }
+        pose.popPose();
+        pose.popPose();
     }
 
     private static void resetLocalInputs() {
@@ -499,5 +822,8 @@ public final class AirInputController {
         leftHoldTicks = 0;
         rightHolding = false;
         smoothedBank = 0.0F;
+        localCastType = AirPlayerData.CAST_NONE;
+        localCastTicks = 0;
+        clearTipHistory();
     }
 }

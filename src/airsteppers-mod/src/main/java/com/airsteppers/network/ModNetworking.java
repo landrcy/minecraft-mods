@@ -39,13 +39,17 @@ public final class ModNetworking {
     }
 
     public static void registerPayloads(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar(AirSteppersMod.MOD_ID).versioned("2");
+        PayloadRegistrar registrar = event.registrar(AirSteppersMod.MOD_ID).versioned("3");
         registrar.playToServer(C2SAirActionPayload.TYPE, C2SAirActionPayload.STREAM_CODEC, ModNetworking::handleClientAction);
         registrar.playToClient(S2CSyncAirStatePayload.TYPE, S2CSyncAirStatePayload.STREAM_CODEC, ModNetworking::handleSyncState);
     }
 
     public static void sendToServer(int action, float value) {
-        PacketDistributor.sendToServer(new C2SAirActionPayload(action, value));
+        PacketDistributor.sendToServer(new C2SAirActionPayload(action, value, 0.0F, 0.0F, 0.0F));
+    }
+
+    public static void sendToServer(int action, float value, float vx, float vy, float vz) {
+        PacketDistributor.sendToServer(new C2SAirActionPayload(action, value, vx, vy, vz));
     }
 
     public static void syncToTrackingAndSelf(ServerPlayer player) {
@@ -61,7 +65,7 @@ public final class ModNetworking {
     private static void handleClientAction(C2SAirActionPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
             if (context.player() instanceof ServerPlayer sp) {
-                AirMovementHandler.handleClientAction(sp, payload.action(), payload.value());
+                AirMovementHandler.handleClientAction(sp, payload.action(), payload.value(), payload.vx(), payload.vy(), payload.vz());
             }
         });
     }
@@ -77,14 +81,17 @@ public final class ModNetworking {
         });
     }
 
-    public record C2SAirActionPayload(int action, float value) implements CustomPacketPayload {
+    public record C2SAirActionPayload(int action, float value, float vx, float vy, float vz) implements CustomPacketPayload {
         public static final Type<C2SAirActionPayload> TYPE = new Type<>(AirSteppersMod.id("air_action"));
         public static final StreamCodec<FriendlyByteBuf, C2SAirActionPayload> STREAM_CODEC = StreamCodec.of(
                 (buf, p) -> {
                     buf.writeVarInt(p.action);
                     buf.writeFloat(p.value);
+                    buf.writeFloat(p.vx);
+                    buf.writeFloat(p.vy);
+                    buf.writeFloat(p.vz);
                 },
-                buf -> new C2SAirActionPayload(buf.readVarInt(), buf.readFloat())
+                buf -> new C2SAirActionPayload(buf.readVarInt(), buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat())
         );
 
         @Override
@@ -100,6 +107,8 @@ public final class ModNetworking {
             float monsterEnergy,
             int ghostEmergeTicks,
             int qSurgeTicks,
+            int castAnimType,
+            int castAnimTicks,
             int leftChargeTicks,
             boolean tendrilActive,
             float tendrilLength,
@@ -122,6 +131,8 @@ public final class ModNetworking {
                     buf.writeFloat(p.monsterEnergy);
                     buf.writeVarInt(p.ghostEmergeTicks);
                     buf.writeVarInt(p.qSurgeTicks);
+                    buf.writeVarInt(p.castAnimType);
+                    buf.writeVarInt(p.castAnimTicks);
                     buf.writeVarInt(p.leftChargeTicks);
                     buf.writeBoolean(p.tendrilActive);
                     buf.writeFloat(p.tendrilLength);
@@ -136,19 +147,20 @@ public final class ModNetworking {
                 },
                 buf -> new S2CSyncAirStatePayload(
                         buf.readVarInt(), buf.readByte(), buf.readBoolean(), buf.readFloat(),
-                        buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readBoolean(),
-                        buf.readFloat(), buf.readVarInt(), buf.readVarInt(), buf.readFloat(),
-                        buf.readVarInt(), buf.readDouble(), buf.readDouble(), buf.readDouble(),
-                        buf.readFloat()
+                        buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(),
+                        buf.readVarInt(), buf.readBoolean(), buf.readFloat(), buf.readVarInt(),
+                        buf.readVarInt(), buf.readFloat(), buf.readVarInt(),
+                        buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readFloat()
                 )
         );
 
         public static S2CSyncAirStatePayload from(int entityId, AirPlayerData d) {
             return new S2CSyncAirStatePayload(
                     entityId, d.flightState, d.monsterActive, d.monsterEnergy,
-                    d.ghostEmergeTicks, d.qSurgeTicks, d.leftChargeTicks, d.tendrilActive,
-                    d.tendrilLength, d.grabbedEntityId, d.chokeTicks, d.soulHandProgress,
-                    d.grabbedBlockStateId, d.tendrilTipX, d.tendrilTipY, d.tendrilTipZ, d.bankingRoll
+                    d.ghostEmergeTicks, d.qSurgeTicks, d.castAnimType, d.castAnimTicks,
+                    d.leftChargeTicks, d.tendrilActive, d.tendrilLength, d.grabbedEntityId,
+                    d.chokeTicks, d.soulHandProgress, d.grabbedBlockStateId,
+                    d.tendrilTipX, d.tendrilTipY, d.tendrilTipZ, d.bankingRoll
             );
         }
 
@@ -158,6 +170,8 @@ public final class ModNetworking {
             d.monsterEnergy = monsterEnergy;
             d.ghostEmergeTicks = ghostEmergeTicks;
             d.qSurgeTicks = qSurgeTicks;
+            d.castAnimType = castAnimType;
+            d.castAnimTicks = castAnimTicks;
             d.leftChargeTicks = leftChargeTicks;
             d.tendrilActive = tendrilActive;
             d.tendrilLength = tendrilLength;
