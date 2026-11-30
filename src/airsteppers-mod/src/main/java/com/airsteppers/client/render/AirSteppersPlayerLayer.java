@@ -19,9 +19,9 @@ import net.minecraft.util.Mth;
 
 /**
  * Third-person render layer attaching:
- * 1) Sculpted 3D winged Air Steppers boots with emissive vents & scrolling Breeze wind sheath
- * 2) Persistent live-scrolling Breeze wind gusts curling around both hands
- * 3) Towering (~4.2-block) Ethereal Phantom Wind Monster Colossus when [V] mode is active
+ * 1) Sculpted 3D winged pure-white Air Steppers boots
+ * 2) Sleek pure-white wispy wind blades hugging the player's wrists
+ * 3) Towering Ghost Wind Monster with smooth emergence out of your chest ([V]) & forward lunge ([Q] Surge)!
  */
 public class AirSteppersPlayerLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> {
     private final AirSteppersBootsModel bootsModel;
@@ -55,10 +55,10 @@ public class AirSteppersPlayerLayer extends RenderLayer<AbstractClientPlayer, Pl
 
         AirPlayerData data = player.getData(ModAttachments.AIR_DATA);
         float flightIntensity = data.flightState == AirPlayerData.FLIGHT_ROCKET ? 1.0F
-                : (data.flightState == AirPlayerData.FLIGHT_FLOAT ? 0.55F : (player.onGround() ? 0.0F : 0.30F));
+                : (data.flightState == AirPlayerData.FLIGHT_HOVER ? 0.65F : (player.onGround() ? 0.0F : 0.30F));
         PlayerModel<AbstractClientPlayer> parent = this.getParentModel();
 
-        // 1. Render custom 3D Winged Air Steppers boots on both legs
+        // 1. Custom 3D Winged Air Steppers boots
         poseStack.pushPose();
         parent.leftLeg.translateAndRotate(poseStack);
         this.bootsModel.renderBoot(poseStack, buffer, packedLight, true, ageInTicks, flightIntensity);
@@ -69,36 +69,44 @@ public class AirSteppersPlayerLayer extends RenderLayer<AbstractClientPlayer, Pl
         this.bootsModel.renderBoot(poseStack, buffer, packedLight, false, ageInTicks, flightIntensity);
         poseStack.popPose();
 
-        // 2. Always-active flowing Breeze wind gusts across both hands
+        // 2. Sleek pure-white wispy wind arcs hugging both wrists
         VertexConsumer fx = buffer.getBuffer(RenderType.breezeWind(
                 AirEntityRenderers.WIND_FLOW_TEX,
-                (ageInTicks * 0.045F) % 1.0F,
-                (-ageInTicks * 0.095F) % 1.0F
+                (ageInTicks * 0.04F) % 1.0F,
+                (-ageInTicks * 0.09F) % 1.0F
         ));
-        float chargeBoost = Math.min(1.0F, data.leftChargeTicks / 15.0F);
-        renderHandWindGusts(poseStack, fx, parent.leftArm, ageInTicks, chargeBoost, data.monsterActive, true);
-        renderHandWindGusts(poseStack, fx, parent.rightArm, ageInTicks, chargeBoost, data.monsterActive, false);
+        float chargeBoost = Math.min(1.0F, data.leftChargeTicks / 14.0F);
+        renderHandWindWisps(poseStack, fx, parent.leftArm, ageInTicks, chargeBoost, data.monsterActive, true);
+        renderHandWindWisps(poseStack, fx, parent.rightArm, ageInTicks, chargeBoost, data.monsterActive, false);
 
-        // 3. Towering Ethereal Wind Monster Colossus suspending the player in its chest core ([V] mode)
-        if (data.monsterActive) {
+        // 3. Towering Ghost Wind Monster with smooth emergence animation ([V]) OR forward lunge ([Q] Surge)!
+        boolean showMonster = data.monsterActive || data.qSurgeTicks > 0;
+        if (showMonster) {
+            float emerge = data.monsterActive
+                    ? Mth.clamp((data.ghostEmergeTicks + partialTick) / 14.0F, 0.1F, 1.0F)
+                    : Mth.sin((data.qSurgeTicks / 24.0F) * Mth.PI);
+            float ease = 1.0F - (1.0F - emerge) * (1.0F - emerge);
+            float lungeZ = data.qSurgeTicks > 0 ? -Mth.sin((data.qSurgeTicks / 24.0F) * Mth.PI) * 1.45F : 0.0F;
+
             poseStack.pushPose();
-            poseStack.translate(0.0F, 0.35F, 0.0F);
-            poseStack.scale(1.18F, 1.18F, 1.18F);
+            poseStack.translate(0.0F, 0.35F + (1.0F - ease) * 0.55F, lungeZ);
+            float scale = 0.25F + ease * 0.96F;
+            poseStack.scale(scale, scale, scale);
             this.monsterModel.render(
                     poseStack,
                     buffer,
                     ageInTicks,
                     netHeadYaw,
                     headPitch,
-                    data.monsterEnergy / 100.0F,
+                    Math.max(0.45F, data.monsterEnergy / 100.0F),
                     data.flightState == AirPlayerData.FLIGHT_ROCKET,
-                    data.tendrilActive
+                    data.tendrilActive || data.qSurgeTicks > 0
             );
             poseStack.popPose();
         }
     }
 
-    private void renderHandWindGusts(
+    private void renderHandWindWisps(
             PoseStack poseStack,
             VertexConsumer vc,
             net.minecraft.client.model.geom.ModelPart arm,
@@ -111,21 +119,14 @@ public class AirSteppersPlayerLayer extends RenderLayer<AbstractClientPlayer, Pl
         arm.translateAndRotate(poseStack);
         poseStack.translate(isLeft ? 0.05F : -0.05F, 0.56F, 0.0F);
 
-        float spin = ageInTicks * (15.0F + chargeBoost * 36.0F) * (isLeft ? 1.0F : -1.0F);
-        float radius = (amplified ? 0.28F : 0.21F) + chargeBoost * 0.09F;
-        int alpha = (int) Mth.clamp(135 + chargeBoost * 95 + (amplified ? 25 : 0), 95, 245);
+        float spin = ageInTicks * (15.0F + chargeBoost * 34.0F) * (isLeft ? 1.0F : -1.0F);
+        float radius = (amplified ? 0.25F : 0.18F) + chargeBoost * 0.07F;
+        int alpha = (int) Mth.clamp(140 + chargeBoost * 90 + (amplified ? 25 : 0), 100, 245);
 
         poseStack.pushPose();
         poseStack.mulPose(Axis.YP.rotationDegrees(spin));
-        poseStack.mulPose(Axis.XP.rotationDegrees(24.0F));
-        AirEntityRenderers.drawSpinningRing(poseStack, vc, radius, 0.085F, 12, 236, 252, 255, alpha);
-        poseStack.popPose();
-
-        poseStack.pushPose();
-        poseStack.translate(0.0F, -0.08F, 0.0F);
-        poseStack.mulPose(Axis.YP.rotationDegrees(-spin * 1.35F));
-        poseStack.mulPose(Axis.ZP.rotationDegrees(-26.0F));
-        AirEntityRenderers.drawSpinningRing(poseStack, vc, radius * 0.84F, 0.065F, 12, 160, 244, 255, alpha - 15);
+        poseStack.mulPose(Axis.XP.rotationDegrees(22.0F));
+        AirEntityRenderers.drawWindArcBlade(poseStack, vc, radius, 0.055F, Mth.PI * 1.35F, 8, 248, 250, 255, alpha);
         poseStack.popPose();
 
         poseStack.popPose();

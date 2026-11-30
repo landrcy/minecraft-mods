@@ -8,11 +8,11 @@ import com.airsteppers.entity.WindSliceEntity;
 import com.airsteppers.item.AirSteppersItem;
 import com.airsteppers.network.ModNetworking;
 import com.airsteppers.registry.ModAttachments;
+import com.airsteppers.registry.ModParticles;
+import com.airsteppers.registry.ModSounds;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -35,9 +35,11 @@ import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import java.util.List;
 
 /**
- * Server-authoritative simulation for Air Steppers flight, wind blasts/slices,
- * 20-block snaking wind tendril (block grab/throw & mob throat-choke soul extraction),
- * and the V-key Ethereal Wind Monster state.
+ * Air Steppers v2.0 Server Logic:
+ * - Infinite mid-air jumps with custom air_jump.ogg sound
+ * - Hold Jump mid-air -> Hover -> Release Jump -> Launch Rocket Flight -> Press Jump again -> Stop!
+ * - Tighter 12-block (16 in Ghost) smooth wind tendril + block telekinesis & mob soul-rip
+ * - Ghost Wind Monster emergence animation + Q/Z/X/C abilities (all super-amped in Ghost Form!)
  */
 @EventBusSubscriber(modid = AirSteppersMod.MOD_ID, bus = EventBusSubscriber.Bus.GAME)
 public final class AirMovementHandler {
@@ -81,52 +83,55 @@ public final class AirMovementHandler {
 
         ServerLevel level = player.serverLevel();
         switch (action) {
-            case ModNetworking.ACTION_DOUBLE_JUMP -> {
-                if (!player.onGround() && data.airJumpsUsed < (data.monsterActive ? 3 : 2)) {
-                    data.airJumpsUsed++;
-                    double boostY = data.monsterActive ? 1.12 : 0.88;
-                    Vec3 cur = player.getDeltaMovement();
-                    Vec3 lookHoriz = new Vec3(player.getLookAngle().x, 0, player.getLookAngle().z);
-                    if (lookHoriz.lengthSqr() > 1e-4) {
-                        lookHoriz = lookHoriz.normalize().scale(data.monsterActive ? 0.32 : 0.22);
-                    }
-                    player.setDeltaMovement(cur.x * 0.65 + lookHoriz.x, boostY, cur.z * 0.65 + lookHoriz.z);
-                    player.hurtMarked = true;
-                    player.resetFallDistance();
-                    level.sendParticles(ParticleTypes.GUST, player.getX(), player.getY() + 0.1, player.getZ(), 1, 0, 0, 0, 0);
-                    level.sendParticles(ParticleTypes.CLOUD, player.getX(), player.getY() + 0.1, player.getZ(), 14, 0.45, 0.1, 0.45, 0.08);
-                    level.playSound(null, player.blockPosition(), SoundEvents.WIND_CHARGE_BURST.value(),
-                            SoundSource.PLAYERS, 0.9F, data.monsterActive ? 0.95F : 1.18F);
-                    ModNetworking.syncToTrackingAndSelf(player);
+            case ModNetworking.ACTION_AIR_JUMP -> {
+                // INFINITE air jumps!
+                double boostY = data.monsterActive ? 1.18 : 0.86;
+                Vec3 cur = player.getDeltaMovement();
+                Vec3 lookHoriz = new Vec3(player.getLookAngle().x, 0, player.getLookAngle().z);
+                if (lookHoriz.lengthSqr() > 1e-4) {
+                    lookHoriz = lookHoriz.normalize().scale(data.monsterActive ? 0.34 : 0.22);
                 }
-            }
-            case ModNetworking.ACTION_START_FLOAT -> {
-                data.flightState = AirPlayerData.FLIGHT_FLOAT;
+                player.setDeltaMovement(cur.x * 0.65 + lookHoriz.x, boostY, cur.z * 0.65 + lookHoriz.z);
+                player.hurtMarked = true;
                 player.resetFallDistance();
+                level.sendParticles(ModParticles.WIND_WISP.get(), player.getX(), player.getY() + 0.12, player.getZ(),
+                        data.monsterActive ? 20 : 12, 0.55, 0.08, 0.55, 0.09);
+                level.playSound(null, player.blockPosition(), ModSounds.AIR_JUMP.get(),
+                        SoundSource.PLAYERS, 0.85F, data.monsterActive ? 0.85F : 1.05F);
                 ModNetworking.syncToTrackingAndSelf(player);
             }
-            case ModNetworking.ACTION_START_ROCKET -> {
+            case ModNetworking.ACTION_START_HOVER -> {
+                data.flightState = AirPlayerData.FLIGHT_HOVER;
+                player.resetFallDistance();
+                level.playSound(null, player.blockPosition(), ModSounds.HOVER_HUM.get(),
+                        SoundSource.PLAYERS, 0.65F, 1.0F);
+                ModNetworking.syncToTrackingAndSelf(player);
+            }
+            case ModNetworking.ACTION_LAUNCH_ROCKET -> {
+                // Triggered when RELEASING Jump after hovering! Flies freely with Spacebar OFF!
                 data.flightState = AirPlayerData.FLIGHT_ROCKET;
                 player.resetFallDistance();
                 Vec3 look = player.getLookAngle().normalize();
-                double speed = data.monsterActive ? 2.05 : 1.50;
+                double speed = data.monsterActive ? 2.45 : 1.65;
                 player.setDeltaMovement(look.scale(speed));
                 player.hurtMarked = true;
-                level.sendParticles(ParticleTypes.GUST_EMITTER_LARGE, player.getX(), player.getY() + 0.8, player.getZ(), 1, 0, 0, 0, 0);
-                level.sendParticles(ParticleTypes.CLOUD, player.getX(), player.getY() + 0.8, player.getZ(), 20, 0.5, 0.5, 0.5, 0.12);
-                level.playSound(null, player.blockPosition(), SoundEvents.WIND_CHARGE_BURST.value(),
-                        SoundSource.PLAYERS, 1.15F, 0.78F);
+                level.sendParticles(ModParticles.WIND_WISP.get(), player.getX(), player.getY() + 0.8, player.getZ(),
+                        24, 0.6, 0.6, 0.6, 0.16);
+                level.sendParticles(ModParticles.WIND_SLASH_STREAK.get(), player.getX(), player.getY() + 0.8, player.getZ(),
+                        16, 0.5, 0.5, 0.5, 0.18);
+                level.playSound(null, player.blockPosition(), ModSounds.ROCKET_LAUNCH.get(),
+                        SoundSource.PLAYERS, 1.1F, data.monsterActive ? 0.82F : 1.0F);
                 ModNetworking.syncToTrackingAndSelf(player);
             }
             case ModNetworking.ACTION_STOP_FLIGHT -> {
                 if (data.flightState == AirPlayerData.FLIGHT_ROCKET) {
-                    // Crisp air-brake stop on jump release
                     Vec3 cur = player.getDeltaMovement();
-                    player.setDeltaMovement(cur.x * 0.18, Math.max(-0.08, cur.y * 0.15), cur.z * 0.18);
+                    player.setDeltaMovement(cur.x * 0.12, Math.max(-0.04, cur.y * 0.12), cur.z * 0.12);
                     player.hurtMarked = true;
-                    level.sendParticles(ParticleTypes.CLOUD, player.getX(), player.getY() + 0.6, player.getZ(), 10, 0.4, 0.3, 0.4, 0.06);
-                    level.playSound(null, player.blockPosition(), SoundEvents.BREEZE_IDLE_AIR,
-                            SoundSource.PLAYERS, 0.8F, 1.35F);
+                    level.sendParticles(ModParticles.WIND_WISP.get(), player.getX(), player.getY() + 0.7, player.getZ(),
+                            14, 0.45, 0.35, 0.45, 0.08);
+                    level.playSound(null, player.blockPosition(), ModSounds.AIR_BRAKE.get(),
+                            SoundSource.PLAYERS, 0.85F, 1.0F);
                 }
                 data.flightState = AirPlayerData.FLIGHT_IDLE;
                 data.bankingRoll = 0.0F;
@@ -136,13 +141,13 @@ public final class AirMovementHandler {
                 data.leftChargeTicks = Mth.clamp((int) value, 0, 40);
                 ModNetworking.syncToTrackingAndSelf(player);
             }
-            case ModNetworking.ACTION_FIRE_BLAST -> {
+            case ModNetworking.ACTION_FIRE_LANCE -> {
                 data.leftChargeTicks = 0;
                 if (player.getMainHandItem().isEmpty()) {
-                    WindBlastEntity blast = new WindBlastEntity(level, player, data.monsterActive);
-                    level.addFreshEntity(blast);
-                    level.playSound(null, player.blockPosition(), SoundEvents.BREEZE_SHOOT,
-                            SoundSource.PLAYERS, 0.9F, data.monsterActive ? 0.95F : 1.25F);
+                    WindBlastEntity lance = new WindBlastEntity(level, player, data.monsterActive);
+                    level.addFreshEntity(lance);
+                    level.playSound(null, player.blockPosition(), ModSounds.WIND_LANCE.get(),
+                            SoundSource.PLAYERS, 0.88F, data.monsterActive ? 0.82F : 1.08F);
                     player.swing(player.getUsedItemHand(), true);
                 }
                 ModNetworking.syncToTrackingAndSelf(player);
@@ -152,11 +157,10 @@ public final class AirMovementHandler {
                 if (player.getMainHandItem().isEmpty()) {
                     WindSliceEntity slice = new WindSliceEntity(level, player, data.monsterActive);
                     level.addFreshEntity(slice);
-                    level.sendParticles(ParticleTypes.GUST, player.getX(), player.getEyeY() - 0.2, player.getZ(), 1, 0, 0, 0, 0);
-                    level.playSound(null, player.blockPosition(), SoundEvents.WIND_CHARGE_BURST.value(),
-                            SoundSource.PLAYERS, 1.15F, data.monsterActive ? 0.68F : 0.85F);
-                    level.playSound(null, player.blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP,
-                            SoundSource.PLAYERS, 1.0F, 0.72F);
+                    level.sendParticles(ModParticles.WIND_SLASH_STREAK.get(), player.getX(), player.getEyeY() - 0.15, player.getZ(),
+                            18, 0.65, 0.35, 0.65, 0.14);
+                    level.playSound(null, player.blockPosition(), ModSounds.CRESCENT_SLASH.get(),
+                            SoundSource.PLAYERS, 1.15F, data.monsterActive ? 0.78F : 1.0F);
                     player.swing(player.getUsedItemHand(), true);
                 }
                 ModNetworking.syncToTrackingAndSelf(player);
@@ -164,16 +168,16 @@ public final class AirMovementHandler {
             case ModNetworking.ACTION_START_TENDRIL -> {
                 if (player.getMainHandItem().isEmpty()) {
                     data.tendrilActive = true;
-                    data.tendrilLength = Mth.clamp(value > 1.0F ? value : 8.0F, 3.0F, data.getMaxTendrilLength());
+                    data.tendrilLength = Mth.clamp(value > 1.0F ? value : 6.5F, 2.5F, data.getMaxTendrilLength());
                     data.chokeTicks = 0;
                     data.soulHandProgress = 0.0F;
-                    level.playSound(null, player.blockPosition(), SoundEvents.BREEZE_IDLE_AIR,
-                            SoundSource.PLAYERS, 0.7F, 1.15F);
+                    level.playSound(null, player.blockPosition(), ModSounds.HOVER_HUM.get(),
+                            SoundSource.PLAYERS, 0.6F, 1.25F);
                     ModNetworking.syncToTrackingAndSelf(player);
                 }
             }
             case ModNetworking.ACTION_UPDATE_TENDRIL_LENGTH -> {
-                data.tendrilLength = Mth.clamp(value, 3.0F, data.getMaxTendrilLength());
+                data.tendrilLength = Mth.clamp(value, 2.5F, data.getMaxTendrilLength());
                 ModNetworking.syncToTrackingAndSelf(player);
             }
             case ModNetworking.ACTION_RELEASE_TENDRIL -> {
@@ -187,22 +191,152 @@ public final class AirMovementHandler {
             case ModNetworking.ACTION_TOGGLE_MONSTER -> {
                 if (data.monsterActive) {
                     data.monsterActive = false;
-                    level.playSound(null, player.blockPosition(), SoundEvents.BREEZE_IDLE_AIR,
-                            SoundSource.PLAYERS, 1.0F, 0.65F);
-                } else if (data.monsterEnergy >= 18.0F) {
+                    data.ghostEmergeTicks = 0;
+                    level.playSound(null, player.blockPosition(), ModSounds.AIR_BRAKE.get(),
+                            SoundSource.PLAYERS, 0.85F, 0.72F);
+                } else if (data.monsterEnergy >= 15.0F) {
                     data.monsterActive = true;
-                    level.sendParticles(ParticleTypes.GUST_EMITTER_LARGE, player.getX(), player.getY() + 1.2, player.getZ(), 2, 0.8, 0.8, 0.8, 0);
-                    level.sendParticles(ParticleTypes.SOUL, player.getX(), player.getY() + 1.2, player.getZ(), 20, 0.9, 1.1, 0.9, 0.06);
-                    level.playSound(null, player.blockPosition(), SoundEvents.WARDEN_SONIC_CHARGE,
-                            SoundSource.PLAYERS, 0.65F, 1.45F);
-                    level.playSound(null, player.blockPosition(), SoundEvents.WIND_CHARGE_BURST.value(),
-                            SoundSource.PLAYERS, 1.2F, 0.62F);
+                    data.ghostEmergeTicks = 1; // Triggers smooth Wind Monster emergence out of your body!
+                    level.sendParticles(ModParticles.GHOST_MIST.get(), player.getX(), player.getY() + 1.2, player.getZ(),
+                            32, 1.1, 1.2, 1.1, 0.12);
+                    level.sendParticles(ModParticles.WIND_WISP.get(), player.getX(), player.getY() + 1.0, player.getZ(),
+                            22, 0.9, 1.0, 0.9, 0.15);
+                    level.playSound(null, player.blockPosition(), ModSounds.GHOST_EMERGE.get(),
+                            SoundSource.PLAYERS, 1.2F, 1.0F);
                 }
                 ModNetworking.syncToTrackingAndSelf(player);
             }
             case ModNetworking.ACTION_UPDATE_BANKING -> {
                 data.bankingRoll = Mth.clamp(value, -38.0F, 38.0F);
                 ModNetworking.syncToTrackingAndSelf(player);
+            }
+            case ModNetworking.ACTION_Q_MONSTER_SURGE -> {
+                // [Q] (Empty Hand): Wind Monster bursts out of your body & slams forward in a devastating shockwave!
+                if (data.qCooldown <= 0 && player.getMainHandItem().isEmpty()) {
+                    data.qCooldown = data.monsterActive ? 35 : 55;
+                    data.qSurgeTicks = 24;
+                    Vec3 look = player.getLookAngle().normalize();
+                    Vec3 origin = player.getEyePosition();
+                    double range = data.monsterActive ? 18.0 : 11.5;
+                    float dmg = data.monsterActive ? 26.0F : 14.0F;
+                    level.playSound(null, player.blockPosition(), ModSounds.GHOST_EMERGE.get(),
+                            SoundSource.PLAYERS, 1.25F, data.monsterActive ? 0.82F : 1.08F);
+
+                    for (int step = 1; step <= (int) range; step++) {
+                        Vec3 p = origin.add(look.scale(step));
+                        level.sendParticles(ModParticles.GHOST_MIST.get(), p.x, p.y, p.z, 4, 0.8, 0.8, 0.8, 0.1);
+                        level.sendParticles(ModParticles.WIND_SLASH_STREAK.get(), p.x, p.y, p.z, 3, 0.7, 0.6, 0.7, 0.14);
+                        // Shatter fragile obstacles along the surge path
+                        BlockPos bp = BlockPos.containing(p);
+                        for (BlockPos near : BlockPos.betweenClosed(bp.offset(-1, -1, -1), bp.offset(1, 1, 1))) {
+                            BlockState st = level.getBlockState(near);
+                            if (!st.isAir() && WindBlastEntity.isFragileObstacle(st, near)) {
+                                level.destroyBlock(near, false, player);
+                            }
+                        }
+                    }
+
+                    AABB cone = new AABB(origin, origin.add(look.scale(range))).inflate(data.monsterActive ? 4.5 : 3.0);
+                    List<LivingEntity> mobs = level.getEntitiesOfClass(LivingEntity.class, cone, e -> e != player && e.isAlive());
+                    for (LivingEntity mob : mobs) {
+                        Vec3 toMob = mob.position().add(0, 0.8, 0).subtract(origin);
+                        if (toMob.normalize().dot(look) > 0.35) {
+                            mob.hurt(level.damageSources().indirectMagic(player, player), dmg);
+                            mob.push(look.x * (data.monsterActive ? 2.8 : 1.9), 0.75, look.z * (data.monsterActive ? 2.8 : 1.9));
+                            mob.hurtMarked = true;
+                        }
+                    }
+                    ModNetworking.syncToTrackingAndSelf(player);
+                }
+            }
+            case ModNetworking.ACTION_Z_GALE_BLINK -> {
+                // [Z] Gale Blink Dash: instant pure-white wind-step blink slicing through mobs!
+                if (data.zCooldown <= 0) {
+                    data.zCooldown = data.monsterActive ? 16 : 28;
+                    Vec3 start = player.position();
+                    Vec3 eye = player.getEyePosition();
+                    Vec3 look = player.getLookAngle().normalize();
+                    double maxDist = data.monsterActive ? 16.0 : 10.0;
+                    BlockHitResult hit = level.clip(new ClipContext(eye, eye.add(look.scale(maxDist)),
+                            ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+                    Vec3 dest = hit.getType() == HitResult.Type.BLOCK
+                            ? hit.getLocation().subtract(look.scale(0.85))
+                            : start.add(look.scale(maxDist));
+
+                    // Leave pure-white wind afterimages & slash mobs along blink line
+                    for (int i = 0; i <= 10; i++) {
+                        Vec3 p = start.lerp(dest, i / 10.0).add(0, 0.9, 0);
+                        level.sendParticles(ModParticles.WIND_WISP.get(), p.x, p.y, p.z, 4, 0.35, 0.55, 0.35, 0.06);
+                        level.sendParticles(ModParticles.WIND_SLASH_STREAK.get(), p.x, p.y, p.z, 2, 0.3, 0.3, 0.3, 0.12);
+                    }
+                    List<LivingEntity> sliced = level.getEntitiesOfClass(LivingEntity.class,
+                            new AABB(start, dest).inflate(2.2), e -> e != player && e.isAlive());
+                    float dmg = data.monsterActive ? 18.0F : 9.5F;
+                    for (LivingEntity mob : sliced) {
+                        mob.hurt(level.damageSources().playerAttack(player), dmg);
+                        mob.push(look.x * 1.2, 0.45, look.z * 1.2);
+                        mob.hurtMarked = true;
+                    }
+                    player.teleportTo(dest.x, dest.y, dest.z);
+                    player.setDeltaMovement(look.scale(0.75));
+                    player.hurtMarked = true;
+                    player.resetFallDistance();
+                    level.playSound(null, player.blockPosition(), ModSounds.GALE_BLINK.get(),
+                            SoundSource.PLAYERS, 1.0F, data.monsterActive ? 0.85F : 1.05F);
+                    ModNetworking.syncToTrackingAndSelf(player);
+                }
+            }
+            case ModNetworking.ACTION_X_CYCLONE_PULL -> {
+                // [X] Cyclone Pull & Launch: sucks nearby mobs inward then launches them sky-high!
+                if (data.xCooldown <= 0) {
+                    data.xCooldown = data.monsterActive ? 30 : 50;
+                    Vec3 center = player.position().add(player.getLookAngle().normalize().scale(4.5));
+                    double radius = data.monsterActive ? 14.0 : 9.0;
+                    level.playSound(null, BlockPos.containing(center), ModSounds.CYCLONE_PULL.get(),
+                            SoundSource.PLAYERS, 1.15F, data.monsterActive ? 0.85F : 1.0F);
+
+                    for (int ring = 0; ring < 4; ring++) {
+                        double ry = center.y + ring * 1.2;
+                        double rr = 1.6 + ring * 0.75;
+                        for (int a = 0; a < 10; a++) {
+                            double ang = (a / 10.0) * Math.PI * 2.0;
+                            level.sendParticles(ModParticles.WIND_WISP.get(),
+                                    center.x + Math.cos(ang) * rr, ry, center.z + Math.sin(ang) * rr,
+                                    1, 0, 0.18, 0, 0.04);
+                        }
+                    }
+
+                    List<LivingEntity> mobs = level.getEntitiesOfClass(LivingEntity.class,
+                            new AABB(center, center).inflate(radius), e -> e != player && e.isAlive());
+                    float dmg = data.monsterActive ? 14.0F : 7.0F;
+                    for (LivingEntity mob : mobs) {
+                        Vec3 pull = center.subtract(mob.position()).scale(0.32);
+                        mob.hurt(level.damageSources().indirectMagic(player, player), dmg);
+                        mob.setDeltaMovement(pull.x, data.monsterActive ? 2.15 : 1.45, pull.z);
+                        mob.hurtMarked = true;
+                    }
+                    ModNetworking.syncToTrackingAndSelf(player);
+                }
+            }
+            case ModNetworking.ACTION_C_TEMPEST_BARRAGE -> {
+                // [C] Tempest Barrage: rapid fan of 5 (9 in Ghost Form!) razor pure-white destructive Air Crescents!
+                if (data.cCooldown <= 0) {
+                    data.cCooldown = data.monsterActive ? 26 : 45;
+                    int count = data.monsterActive ? 9 : 5;
+                    float spreadDeg = data.monsterActive ? 54.0F : 36.0F;
+                    Vec3 baseLook = player.getLookAngle().normalize();
+                    for (int i = 0; i < count; i++) {
+                        float frac = (i / (float) (count - 1)) * 2.0F - 1.0F; // -1..1
+                        float yawRad = (float) Math.toRadians(frac * spreadDeg * 0.5F);
+                        double cos = Math.cos(yawRad), sin = Math.sin(yawRad);
+                        Vec3 dir = new Vec3(baseLook.x * cos - baseLook.z * sin, baseLook.y, baseLook.x * sin + baseLook.z * cos);
+                        WindSliceEntity slice = new WindSliceEntity(level, player, dir, data.monsterActive, data.monsterActive ? 1.05F : 0.72F);
+                        level.addFreshEntity(slice);
+                    }
+                    level.playSound(null, player.blockPosition(), ModSounds.CRESCENT_SLASH.get(),
+                            SoundSource.PLAYERS, 1.2F, data.monsterActive ? 0.75F : 1.08F);
+                    ModNetworking.syncToTrackingAndSelf(player);
+                }
             }
             default -> {
             }
@@ -229,63 +363,70 @@ public final class AirMovementHandler {
         }
 
         boolean needsSync = false;
+        if (data.qCooldown > 0) data.qCooldown--;
+        if (data.zCooldown > 0) data.zCooldown--;
+        if (data.xCooldown > 0) data.xCooldown--;
+        if (data.cCooldown > 0) data.cCooldown--;
+        if (data.soulRipCooldown > 0) data.soulRipCooldown--;
 
-        if (sp.onGround()) {
-            if (data.airJumpsUsed != 0 || data.flightState != AirPlayerData.FLIGHT_IDLE) {
-                data.airJumpsUsed = 0;
-                data.flightState = AirPlayerData.FLIGHT_IDLE;
-                data.bankingRoll = 0.0F;
-                needsSync = true;
-            }
+        if (data.monsterActive && data.ghostEmergeTicks < 16) {
+            data.ghostEmergeTicks++;
+            needsSync = true;
+        }
+        if (data.qSurgeTicks > 0) {
+            data.qSurgeTicks--;
+            needsSync = true;
         }
 
-        // Minimalist internal Wind Monster energy loop (no HUD bar)
+        if (sp.onGround() && data.flightState != AirPlayerData.FLIGHT_IDLE) {
+            data.flightState = AirPlayerData.FLIGHT_IDLE;
+            data.bankingRoll = 0.0F;
+            needsSync = true;
+        }
+
+        // Minimalist internal Ghost Wind Monster energy
         if (data.monsterActive) {
-            data.monsterEnergy = Math.max(0.0F, data.monsterEnergy - 0.14F);
-            if (sp.tickCount % 8 == 0) {
-                sp.serverLevel().sendParticles(ParticleTypes.CLOUD,
-                        sp.getX(), sp.getY() + 1.4, sp.getZ(), 4, 1.1, 1.3, 1.1, 0.03);
+            data.monsterEnergy = Math.max(0.0F, data.monsterEnergy - 0.11F);
+            if (sp.tickCount % 6 == 0) {
+                sp.serverLevel().sendParticles(ModParticles.GHOST_MIST.get(),
+                        sp.getX(), sp.getY() + 1.3, sp.getZ(), 4, 1.0, 1.2, 1.0, 0.03);
             }
             if (data.monsterEnergy <= 0.0F) {
                 data.monsterActive = false;
-                sp.serverLevel().playSound(null, sp.blockPosition(), SoundEvents.BREEZE_IDLE_AIR,
-                        SoundSource.PLAYERS, 0.9F, 0.6F);
+                data.ghostEmergeTicks = 0;
+                sp.serverLevel().playSound(null, sp.blockPosition(), ModSounds.AIR_BRAKE.get(),
+                        SoundSource.PLAYERS, 0.8F, 0.7F);
                 needsSync = true;
             }
         } else if (data.monsterEnergy < 100.0F) {
-            data.monsterEnergy = Math.min(100.0F, data.monsterEnergy + 0.22F);
+            data.monsterEnergy = Math.min(100.0F, data.monsterEnergy + 0.25F);
         }
 
-        // Flight physics (Float -> Rocket)
-        if (data.flightState == AirPlayerData.FLIGHT_FLOAT) {
+        // Flight physics: Hover (hold space) -> Rocket (after releasing space, flies freely until Space pressed again!)
+        if (data.flightState == AirPlayerData.FLIGHT_HOVER) {
             Vec3 vel = sp.getDeltaMovement();
-            sp.setDeltaMovement(vel.x * 0.92, Math.max(-0.045, vel.y * 0.72 - 0.01), vel.z * 0.92);
+            sp.setDeltaMovement(vel.x * 0.78, Math.max(-0.015, vel.y * 0.45), vel.z * 0.78);
             sp.hurtMarked = true;
             sp.resetFallDistance();
             if (sp.tickCount % 3 == 0) {
-                sp.serverLevel().sendParticles(ParticleTypes.CLOUD, sp.getX(), sp.getY() + 0.1, sp.getZ(), 2, 0.35, 0.05, 0.35, 0.02);
+                sp.serverLevel().sendParticles(ModParticles.WIND_WISP.get(), sp.getX(), sp.getY() + 0.2, sp.getZ(),
+                        2, 0.4, 0.08, 0.4, 0.03);
             }
         } else if (data.flightState == AirPlayerData.FLIGHT_ROCKET) {
             Vec3 look = sp.getLookAngle().normalize();
-            double speed = data.monsterActive ? 2.05 : 1.50;
-            Vec3 desired = look.scale(speed);
-            Vec3 smooth = sp.getDeltaMovement().lerp(desired, 0.42);
+            double speed = data.monsterActive ? 2.45 : 1.65;
+            Vec3 smooth = sp.getDeltaMovement().lerp(look.scale(speed), 0.45);
             sp.setDeltaMovement(smooth);
             sp.hurtMarked = true;
             sp.resetFallDistance();
             if (sp.tickCount % 2 == 0) {
                 Vec3 tail = sp.position().add(0, 0.8, 0).subtract(look.scale(0.8));
-                sp.serverLevel().sendParticles(ParticleTypes.CLOUD, tail.x, tail.y, tail.z, 3, 0.22, 0.22, 0.22, 0.04);
-                if (sp.tickCount % 10 == 0) {
-                    sp.serverLevel().sendParticles(ParticleTypes.GUST, tail.x, tail.y, tail.z, 1, 0, 0, 0, 0);
-                }
+                sp.serverLevel().sendParticles(ModParticles.WIND_WISP.get(), tail.x, tail.y, tail.z,
+                        3, 0.25, 0.25, 0.25, 0.05);
             }
         }
 
-        // Active 20-block Wind Tendril simulation
-        if (data.soulRipCooldown > 0) {
-            data.soulRipCooldown--;
-        }
+        // Active shorter Wind Tendril simulation
         if (data.tendrilActive) {
             if (!sp.getMainHandItem().isEmpty()) {
                 releaseTendril(sp, data, false);
@@ -296,7 +437,7 @@ public final class AirMovementHandler {
             }
         }
 
-        if (needsSync || sp.tickCount % 20 == 0) {
+        if (needsSync || sp.tickCount % 15 == 0) {
             ModNetworking.syncToTrackingAndSelf(sp);
         }
     }
@@ -307,10 +448,9 @@ public final class AirMovementHandler {
         Vec3 look = player.getLookAngle().normalize();
         Vec3 targetTip = eye.add(look.scale(data.tendrilLength));
 
-        // 1. If already gripping a living mob -> suspend, choke, emerge second hand down throat & rip Soul!
         if (data.grabbedEntityId != -1) {
             Entity e = level.getEntity(data.grabbedEntityId);
-            if (!(e instanceof LivingEntity mob) || !mob.isAlive() || mob.distanceTo(player) > data.getMaxTendrilLength() + 6.0) {
+            if (!(e instanceof LivingEntity mob) || !mob.isAlive() || mob.distanceTo(player) > data.getMaxTendrilLength() + 5.0) {
                 data.grabbedEntityId = -1;
                 data.chokeTicks = 0;
                 data.soulHandProgress = 0.0F;
@@ -318,8 +458,7 @@ public final class AirMovementHandler {
             }
 
             Vec3 holdPos = targetTip.subtract(0.0, mob.getBbHeight() * 0.55, 0.0);
-            Vec3 pull = holdPos.subtract(mob.position()).scale(0.45);
-            mob.setDeltaMovement(pull);
+            mob.setDeltaMovement(holdPos.subtract(mob.position()).scale(0.45));
             mob.hurtMarked = true;
             mob.resetFallDistance();
 
@@ -329,86 +468,66 @@ public final class AirMovementHandler {
             data.tendrilTipZ = throatPos.z;
             data.chokeTicks++;
 
-            // Choking suffocation ticks
             if (data.chokeTicks % 10 == 0) {
-                mob.hurt(level.damageSources().magic(), data.monsterActive ? 3.5F : 2.0F);
-                level.sendParticles(ParticleTypes.CLOUD, throatPos.x, throatPos.y, throatPos.z, 5, 0.25, 0.2, 0.25, 0.03);
+                mob.hurt(level.damageSources().magic(), data.monsterActive ? 4.0F : 2.2F);
+                level.sendParticles(ModParticles.GHOST_MIST.get(), throatPos.x, throatPos.y, throatPos.z, 5, 0.25, 0.2, 0.25, 0.03);
             }
 
-            // Second spectral wind hand emerges from tendril, reaches down throat & rips out the mob's Soul!
-            if (data.chokeTicks >= 12 && data.soulRipCooldown <= 0) {
-                float speed = data.monsterActive ? 0.055F : 0.038F;
+            if (data.chokeTicks >= 10 && data.soulRipCooldown <= 0) {
+                float speed = data.monsterActive ? 0.062F : 0.042F;
                 data.soulHandProgress = Math.min(1.0F, data.soulHandProgress + speed);
                 if (data.chokeTicks % 3 == 0) {
-                    level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, throatPos.x, throatPos.y, throatPos.z, 2, 0.18, 0.18, 0.18, 0.02);
+                    level.sendParticles(ModParticles.GHOST_MIST.get(), throatPos.x, throatPos.y, throatPos.z, 2, 0.18, 0.18, 0.18, 0.02);
                 }
 
                 if (data.soulHandProgress >= 1.0F) {
-                    // SOUL EXTRACTION!
-                    float soulDamage = data.monsterActive ? 28.0F : 16.0F;
+                    float soulDamage = data.monsterActive ? 32.0F : 18.0F;
                     mob.hurt(level.damageSources().indirectMagic(player, player), soulDamage);
-                    ExtractedSoulEntity soul = new ExtractedSoulEntity(level, player, throatPos.add(0, 0.25, 0));
-                    level.addFreshEntity(soul);
-                    level.sendParticles(ParticleTypes.SOUL, throatPos.x, throatPos.y, throatPos.z, 18, 0.35, 0.4, 0.35, 0.07);
-                    level.sendParticles(ParticleTypes.GUST, throatPos.x, throatPos.y, throatPos.z, 1, 0, 0, 0, 0);
-                    level.playSound(null, mob.blockPosition(), SoundEvents.SOUL_ESCAPE.value(),
-                            SoundSource.PLAYERS, 1.3F, 0.78F);
-                    level.playSound(null, mob.blockPosition(), SoundEvents.WARDEN_HEARTBEAT,
-                            SoundSource.PLAYERS, 1.0F, 1.4F);
+                    level.addFreshEntity(new ExtractedSoulEntity(level, player, throatPos.add(0, 0.25, 0)));
+                    level.sendParticles(ModParticles.GHOST_MIST.get(), throatPos.x, throatPos.y, throatPos.z, 22, 0.4, 0.45, 0.4, 0.08);
+                    level.playSound(null, mob.blockPosition(), ModSounds.SOUL_RIP.get(), SoundSource.PLAYERS, 1.2F, 0.92F);
                     data.soulHandProgress = 0.0F;
                     data.chokeTicks = 0;
-                    data.soulRipCooldown = data.monsterActive ? 16 : 28;
+                    data.soulRipCooldown = data.monsterActive ? 14 : 26;
                 }
             }
             return;
         }
 
-        // 2. If already carrying a grabbed block -> float it smoothly at the tendril tip
         if (data.hasGrabbedBlock()) {
             data.tendrilTipX = targetTip.x;
             data.tendrilTipY = targetTip.y;
             data.tendrilTipZ = targetTip.z;
-            if (player.tickCount % 4 == 0) {
-                level.sendParticles(ParticleTypes.CLOUD, targetTip.x, targetTip.y, targetTip.z, 2, 0.3, 0.3, 0.3, 0.02);
-            }
             return;
         }
 
-        // 3. Searching tip: probe along the ray up to tendrilLength for a mob or grabbable block
         data.tendrilTipX = targetTip.x;
         data.tendrilTipY = targetTip.y;
         data.tendrilTipZ = targetTip.z;
 
-        // Check mobs near the ray / tip first
         AABB searchBox = new AABB(eye, targetTip).inflate(1.35);
-        List<LivingEntity> candidates = level.getEntitiesOfClass(LivingEntity.class, searchBox,
-                e -> e != player && e.isAlive());
+        List<LivingEntity> candidates = level.getEntitiesOfClass(LivingEntity.class, searchBox, e -> e != player && e.isAlive());
         LivingEntity bestMob = null;
         double bestDist = Double.MAX_VALUE;
         for (LivingEntity mob : candidates) {
             Vec3 mobCenter = mob.position().add(0, mob.getBbHeight() * 0.55, 0);
             double along = mobCenter.subtract(eye).dot(look);
             if (along < 1.2 || along > data.tendrilLength + 1.0) continue;
-            Vec3 closest = eye.add(look.scale(along));
-            double perp = closest.distanceTo(mobCenter);
-            if (perp < 1.35 && along < bestDist) {
+            if (eye.add(look.scale(along)).distanceTo(mobCenter) < 1.35 && along < bestDist) {
                 bestDist = along;
                 bestMob = mob;
             }
         }
         if (bestMob != null) {
             data.grabbedEntityId = bestMob.getId();
-            data.tendrilLength = Mth.clamp((float) bestDist, 3.0F, data.getMaxTendrilLength());
+            data.tendrilLength = Mth.clamp((float) bestDist, 2.5F, data.getMaxTendrilLength());
             data.chokeTicks = 0;
             data.soulHandProgress = 0.0F;
-            level.playSound(null, bestMob.blockPosition(), SoundEvents.WIND_CHARGE_BURST.value(),
-                    SoundSource.PLAYERS, 0.85F, 1.3F);
+            level.playSound(null, bestMob.blockPosition(), ModSounds.AIR_JUMP.get(), SoundSource.PLAYERS, 0.75F, 1.3F);
             return;
         }
 
-        // Check grabbable block at or along the tendril ray
-        BlockHitResult blockHit = level.clip(new ClipContext(
-                eye, targetTip, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player));
+        BlockHitResult blockHit = level.clip(new ClipContext(eye, targetTip, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player));
         if (blockHit.getType() == HitResult.Type.BLOCK) {
             BlockPos bp = blockHit.getBlockPos();
             BlockState state = level.getBlockState(bp);
@@ -417,14 +536,13 @@ public final class AirMovementHandler {
             if (!state.isAir() && be == null && destroySpeed >= 0.0F && destroySpeed <= 20.0F) {
                 data.setGrabbedBlockState(state);
                 level.setBlock(bp, Blocks.AIR.defaultBlockState(), 3);
-                data.tendrilLength = Mth.clamp((float) eye.distanceTo(Vec3.atCenterOf(bp)), 3.0F, data.getMaxTendrilLength());
+                data.tendrilLength = Mth.clamp((float) eye.distanceTo(Vec3.atCenterOf(bp)), 2.5F, data.getMaxTendrilLength());
                 Vec3 center = Vec3.atCenterOf(bp);
                 data.tendrilTipX = center.x;
                 data.tendrilTipY = center.y;
                 data.tendrilTipZ = center.z;
-                level.sendParticles(ParticleTypes.CLOUD, center.x, center.y, center.z, 8, 0.35, 0.35, 0.35, 0.05);
-                level.playSound(null, bp, state.getSoundType(level, bp, player).getBreakSound(),
-                        SoundSource.BLOCKS, 0.85F, 1.15F);
+                level.sendParticles(ModParticles.WIND_WISP.get(), center.x, center.y, center.z, 8, 0.35, 0.35, 0.35, 0.06);
+                level.playSound(null, bp, state.getSoundType(level, bp, player).getBreakSound(), SoundSource.BLOCKS, 0.85F, 1.15F);
             }
         }
     }
@@ -435,25 +553,21 @@ public final class AirMovementHandler {
             BlockState state = data.getGrabbedBlockState();
             Vec3 pos = new Vec3(data.tendrilTipX, data.tendrilTipY, data.tendrilTipZ);
             Vec3 vel = launch
-                    ? player.getLookAngle().normalize().scale(data.monsterActive ? 2.25 : 1.70)
+                    ? player.getLookAngle().normalize().scale(data.monsterActive ? 2.45 : 1.80)
                     : new Vec3(0.0, -0.05, 0.0);
-            ThrownWindBlockEntity proj = new ThrownWindBlockEntity(level, player, state, pos, vel);
-            level.addFreshEntity(proj);
+            level.addFreshEntity(new ThrownWindBlockEntity(level, player, state, pos, vel));
             if (launch) {
-                level.sendParticles(ParticleTypes.GUST, pos.x, pos.y, pos.z, 1, 0, 0, 0, 0);
-                level.playSound(null, BlockPos.containing(pos), SoundEvents.WIND_CHARGE_BURST.value(),
-                        SoundSource.PLAYERS, 0.95F, 1.1F);
+                level.playSound(null, BlockPos.containing(pos), ModSounds.WIND_LANCE.get(), SoundSource.PLAYERS, 0.95F, 0.9F);
             }
             data.setGrabbedBlockState(null);
         }
         if (data.grabbedEntityId != -1 && launch) {
             Entity e = level.getEntity(data.grabbedEntityId);
             if (e instanceof LivingEntity mob) {
-                Vec3 fling = player.getLookAngle().normalize().scale(data.monsterActive ? 2.4 : 1.75);
-                mob.setDeltaMovement(fling.x, Math.max(0.45, fling.y), fling.z);
+                Vec3 fling = player.getLookAngle().normalize().scale(data.monsterActive ? 2.6 : 1.85);
+                mob.setDeltaMovement(fling.x, Math.max(0.5, fling.y), fling.z);
                 mob.hurtMarked = true;
-                level.playSound(null, mob.blockPosition(), SoundEvents.WIND_CHARGE_BURST.value(),
-                        SoundSource.PLAYERS, 0.95F, 1.0F);
+                level.playSound(null, mob.blockPosition(), ModSounds.WIND_LANCE.get(), SoundSource.PLAYERS, 0.95F, 0.85F);
             }
         }
         data.tendrilActive = false;

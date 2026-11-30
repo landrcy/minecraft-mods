@@ -3,12 +3,12 @@ package com.nanomultitool.logic;
 import com.nanomultitool.NanoMultiToolMod;
 import com.nanomultitool.item.NanoMultiToolItem;
 import com.nanomultitool.item.ToolForm;
+import com.nanomultitool.registry.ModParticles;
+import com.nanomultitool.registry.ModSounds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.LivingEntity;
@@ -30,8 +30,7 @@ import java.util.Queue;
 import java.util.Set;
 
 /**
- * Handles mid-swing auto-morphing (Pickaxe / Clean Shovel / Axe / Sword)
- * and Tier-2 MEGA abilities (3x3 Pickaxe/Shovel mining, Axe tree vein-chop, Sword crimson cleave).
+ * Handles auto-morphing + Tier-2 MEGA abilities with custom sounds and custom crimson particles.
  */
 @EventBusSubscriber(modid = NanoMultiToolMod.MOD_ID, bus = EventBusSubscriber.Bus.GAME)
 public final class NanoMorphHandler {
@@ -40,7 +39,6 @@ public final class NanoMorphHandler {
     private NanoMorphHandler() {
     }
 
-    /** Instant mid-swing auto-morph when clicking/swinging at any block! */
     @SubscribeEvent
     public static void onLeftClickBlock(PlayerInteractEvent.LeftClickBlock event) {
         Player player = event.getEntity();
@@ -53,7 +51,6 @@ public final class NanoMorphHandler {
         NanoMultiToolItem.morphWithFeedback(level, player, stack, optimal);
     }
 
-    /** Instant mid-swing auto-morph into Sword + MEGA Sword crimson AoE cleave on entity attack! */
     @SubscribeEvent
     public static void onAttackEntity(AttackEntityEvent event) {
         Player player = event.getEntity();
@@ -63,31 +60,31 @@ public final class NanoMorphHandler {
         Level level = player.level();
         NanoMultiToolItem.morphWithFeedback(level, player, stack, ToolForm.SWORD);
 
-        if (!level.isClientSide && NanoMultiToolItem.isMega(stack, ToolForm.SWORD)
-                && event.getTarget() instanceof LivingEntity mainTarget) {
-            // MEGA Sword bonus crimson damage + AoE crimson plasma slash
-            mainTarget.hurt(level.damageSources().playerAttack(player), 6.5F);
+        if (!level.isClientSide && event.getTarget() instanceof LivingEntity mainTarget) {
+            boolean mega = NanoMultiToolItem.isMega(stack, ToolForm.SWORD);
             if (level instanceof ServerLevel sl) {
-                sl.sendParticles(ParticleTypes.SWEEP_ATTACK,
-                        mainTarget.getX(), mainTarget.getY() + 1.0, mainTarget.getZ(), 2, 0.4, 0.2, 0.4, 0);
-                sl.sendParticles(NanoMultiToolItem.CRIMSON_SPARK,
-                        mainTarget.getX(), mainTarget.getY() + 1.0, mainTarget.getZ(), 18, 1.1, 0.4, 1.1, 0.08);
-                sl.playSound(null, mainTarget.blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP,
-                        SoundSource.PLAYERS, 1.0F, 0.72F);
-
-                List<LivingEntity> nearby = sl.getEntitiesOfClass(LivingEntity.class,
-                        new AABB(mainTarget.blockPosition()).inflate(3.0),
-                        e -> e != player && e != mainTarget && e.isAlive());
-                for (LivingEntity mob : nearby) {
-                    mob.hurt(level.damageSources().playerAttack(player), 7.5F);
-                    mob.push((mob.getX() - player.getX()) * 0.35, 0.25, (mob.getZ() - player.getZ()) * 0.35);
-                    mob.hurtMarked = true;
+                sl.playSound(null, mainTarget.blockPosition(), ModSounds.NANO_STRIKE.get(),
+                        SoundSource.PLAYERS, 0.85F, mega ? 0.82F : 1.08F);
+                sl.sendParticles(ModParticles.CRIMSON_STREAK.get(),
+                        mainTarget.getX(), mainTarget.getY() + 1.0, mainTarget.getZ(),
+                        mega ? 22 : 10, 0.75, 0.45, 0.75, 0.14);
+                if (mega) {
+                    mainTarget.hurt(level.damageSources().playerAttack(player), 7.5F);
+                    sl.sendParticles(ModParticles.PLASMA_RING.get(),
+                            mainTarget.getX(), mainTarget.getY() + 1.0, mainTarget.getZ(), 1, 0, 0, 0, 0);
+                    List<LivingEntity> nearby = sl.getEntitiesOfClass(LivingEntity.class,
+                            new AABB(mainTarget.blockPosition()).inflate(3.4),
+                            e -> e != player && e != mainTarget && e.isAlive());
+                    for (LivingEntity mob : nearby) {
+                        mob.hurt(level.damageSources().playerAttack(player), 8.5F);
+                        mob.push((mob.getX() - player.getX()) * 0.38, 0.28, (mob.getZ() - player.getZ()) * 0.38);
+                        mob.hurtMarked = true;
+                    }
                 }
             }
         }
     }
 
-    /** MEGA Pickaxe 3x3 mining, MEGA Shovel 3x3 excavation, and MEGA Axe tree vein-chopper! */
     @SubscribeEvent
     public static void onBlockBreak(BlockEvent.BreakEvent event) {
         if (RECURSING.get()) return;

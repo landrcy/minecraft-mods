@@ -1,0 +1,92 @@
+{
+  "air_jump": {
+    "subtitle": "subtitles.airsteppers.air_jump",
+    "sounds": [
+      {
+        "name": "airsteppers:air_jump",
+        "stream": false
+      }
+    ]
+  },
+  "hover_hum": {
+    "subtitle": "subtitles.airsteppers.hover_hum",
+    "sounds": [
+      {
+        "name": "airsteppers:hover_hum",
+        "stream": false
+      }
+    ]
+  },
+  "rocket_launch": {
+    "subtitle": "subtitles.airsteppers.rocket_launch",
+    "sounds": [
+      {
+        "name": "airsteppers:rocket_launch",
+        "stream": false
+      }
+    ]
+  },
+  "air_brake": {
+    "subtitle": "subtitles.airsteppers.air_brake",
+    "sounds": [
+      {
+        "name": "airsteppers:air_brake",
+        "stream": false
+      }
+    ]
+  },
+  "wind_lance": {
+    "subtitle": "subtitles.airsteppers.wind_lance",
+    "sounds": [
+      {
+        "name": "airsteppers:wind_lance",
+        "stream": false
+      }
+    ]
+  },
+  "crescent_slash": {
+    "subtitle": "subtitles.airsteppers.crescent_slash",
+    "sounds": [
+      {
+        "name": "airsteppers:crescent_slash",
+        "stream": false
+      }
+    ]
+  },
+  "ghost_emerge": {
+    "subtitle": "subtitles.airsteppers.ghost_emerge",
+    "sounds": [
+      {
+        "name": "airsteppers:ghost_emerge",
+        "stream": false
+      }
+    ]
+  },
+  "soul_rip": {
+    "subtitle": "subtitles.airsteppers.soul_rip",
+    "sounds": [
+      {
+        "name": "airsteppers:soul_rip",
+        "stream": false
+      }
+    ]
+  },
+  "gale_blink": {
+    "subtitle": "subtitles.airsteppers.gale_blink",
+    "sounds": [
+      {
+        "name": "airsteppers:gale_blink",
+        "stream": false
+      }
+    ]
+  },
+  "cyclone_pull": {
+    "subtitle": "subtitles.airsteppers.cyclone_pull",
+    "sounds": [
+      {
+        "name": "airsteppers:cyclone_pull",
+        "stream": false
+      }
+    ]
+  }
+}

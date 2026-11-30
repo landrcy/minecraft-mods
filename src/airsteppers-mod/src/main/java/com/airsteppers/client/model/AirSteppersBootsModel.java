@@ -145,7 +145,7 @@ public final class AirSteppersBootsModel {
             VertexConsumer windVc = buffer.getBuffer(RenderType.breezeWind(WIND_FLOW_TEX, scrollU, scrollV));
             int alpha = (int) Mth.clamp(95 + flightIntensity * 125, 80, 225);
             part.render(poseStack, windVc, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY,
-                    FastColor.ARGB32.color(alpha, 225, 252, 255));
+                    FastColor.ARGB32.color(alpha, 250, 252, 255));
             poseStack.popPose();
         }
     }

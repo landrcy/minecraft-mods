@@ -21,8 +21,11 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 
 /**
- * Upgraded GPU-shader translucent wind renderers using RenderType.breezeWind,
- * RenderType.energySwirl, and RenderType.entityTranslucentEmissive for live flowing wind streaks.
+ * Pure luminous WHITE & silver-mist entity renderers (zero blue tint, zero circular bulb balls!):
+ * - WindBlastRenderer: Razor-sharp Spinning Air Vortex Lance / Crossed Wind Blades
+ * - WindSliceRenderer: Massive Full-Destructive Pure-White Tempest Crescent Blade
+ * - ThrownWindBlockRenderer: Spinning grabbed block wrapped in sleek white wind gusts
+ * - ExtractedSoulRenderer: Pure ghostly luminous white Soul orb
  */
 public final class AirEntityRenderers {
     public static final ResourceLocation WIND_FX_TEX = AirSteppersMod.id("textures/entity/wind_effects.png");
@@ -32,8 +35,7 @@ public final class AirEntityRenderers {
     }
 
     public static void addQuadUV(
-            VertexConsumer vc,
-            PoseStack.Pose pose,
+            VertexConsumer vc, PoseStack.Pose pose,
             float x0, float y0, float z0, float u0, float v0,
             float x1, float y1, float z1, float u1, float v1,
             float x2, float y2, float z2, float u2, float v2,
@@ -41,40 +43,23 @@ public final class AirEntityRenderers {
             int r, int g, int b, int a
     ) {
         Matrix4f m = pose.pose();
-        vc.addVertex(m, x0, y0, z0).setColor(r, g, b, a).setUv(u0, v0)
-                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0, 1, 0);
-        vc.addVertex(m, x1, y1, z1).setColor(r, g, b, a).setUv(u1, v1)
-                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0, 1, 0);
-        vc.addVertex(m, x2, y2, z2).setColor(r, g, b, a).setUv(u2, v2)
-                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0, 1, 0);
-        vc.addVertex(m, x3, y3, z3).setColor(r, g, b, a).setUv(u3, v3)
-                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0, 1, 0);
-        // Backface for clean double-sided translucent wind ribbons
-        vc.addVertex(m, x3, y3, z3).setColor(r, g, b, a).setUv(u3, v3)
-                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0, -1, 0);
-        vc.addVertex(m, x2, y2, z2).setColor(r, g, b, a).setUv(u2, v2)
-                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0, -1, 0);
-        vc.addVertex(m, x1, y1, z1).setColor(r, g, b, a).setUv(u1, v1)
-                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0, -1, 0);
-        vc.addVertex(m, x0, y0, z0).setColor(r, g, b, a).setUv(u0, v0)
-                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0, -1, 0);
+        vc.addVertex(m, x0, y0, z0).setColor(r, g, b, a).setUv(u0, v0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0, 1, 0);
+        vc.addVertex(m, x1, y1, z1).setColor(r, g, b, a).setUv(u1, v1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0, 1, 0);
+        vc.addVertex(m, x2, y2, z2).setColor(r, g, b, a).setUv(u2, v2).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0, 1, 0);
+        vc.addVertex(m, x3, y3, z3).setColor(r, g, b, a).setUv(u3, v3).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0, 1, 0);
+        vc.addVertex(m, x3, y3, z3).setColor(r, g, b, a).setUv(u3, v3).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0, -1, 0);
+        vc.addVertex(m, x2, y2, z2).setColor(r, g, b, a).setUv(u2, v2).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0, -1, 0);
+        vc.addVertex(m, x1, y1, z1).setColor(r, g, b, a).setUv(u1, v1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0, -1, 0);
+        vc.addVertex(m, x0, y0, z0).setColor(r, g, b, a).setUv(u0, v0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT).setNormal(pose, 0, -1, 0);
     }
 
     public static void addQuad(
-            VertexConsumer vc,
-            PoseStack.Pose pose,
-            float x0, float y0, float z0,
-            float x1, float y1, float z1,
-            float x2, float y2, float z2,
-            float x3, float y3, float z3,
+            VertexConsumer vc, PoseStack.Pose pose,
+            float x0, float y0, float z0, float x1, float y1, float z1,
+            float x2, float y2, float z2, float x3, float y3, float z3,
             int r, int g, int b, int a
     ) {
-        addQuadUV(vc, pose,
-                x0, y0, z0, 0.0F, 0.0F,
-                x1, y1, z1, 1.0F, 0.0F,
-                x2, y2, z2, 1.0F, 1.0F,
-                x3, y3, z3, 0.0F, 1.0F,
-                r, g, b, a);
+        addQuadUV(vc, pose, x0, y0, z0, 0, 0, x1, y1, z1, 1, 0, x2, y2, z2, 1, 1, x3, y3, z3, 0, 1, r, g, b, a);
     }
 
     public static void drawGlowingBox(PoseStack poseStack, VertexConsumer vc, float hx, float hy, float hz, int r, int g, int b, int a) {
@@ -87,26 +72,30 @@ public final class AirEntityRenderers {
         addQuad(vc, p, -hx, -hy, -hz, hx, -hy, -hz, hx, -hy, hz, -hx, -hy, hz, r, g, b, a);
     }
 
-    /** Smooth curved spinning wind ribbon ring with continuous UV flow for RenderType.breezeWind. */
-    public static void drawSpinningRing(PoseStack poseStack, VertexConsumer vc, float radius, float thickness, int segs, int r, int g, int b, int a) {
+    /** Sleek swept tapered wind ribbon blade (replaces bulky concentric rings!). */
+    public static void drawWindArcBlade(PoseStack poseStack, VertexConsumer vc, float radius, float width, float arcRad, int segs, int r, int g, int b, int a) {
         PoseStack.Pose p = poseStack.last();
         for (int i = 0; i < segs; i++) {
-            float u0 = i / (float) segs;
-            float u1 = (i + 1) / (float) segs;
-            float a0 = u0 * Mth.TWO_PI;
-            float a1 = u1 * Mth.TWO_PI;
+            float f0 = i / (float) segs;
+            float f1 = (i + 1) / (float) segs;
+            float a0 = (f0 - 0.5F) * arcRad;
+            float a1 = (f1 - 0.5F) * arcRad;
+            float t0 = Mth.sin(f0 * Mth.PI);
+            float t1 = Mth.sin(f1 * Mth.PI);
+            float w0 = width * t0;
+            float w1 = width * t1;
             float c0 = Mth.cos(a0), s0 = Mth.sin(a0);
             float c1 = Mth.cos(a1), s1 = Mth.sin(a1);
-            float rIn = Math.max(0.01F, radius - thickness);
             addQuadUV(vc, p,
-                    c0 * rIn, 0, s0 * rIn, u0 * 2.0F, 0.0F,
-                    c0 * radius, 0, s0 * radius, u0 * 2.0F, 1.0F,
-                    c1 * radius, 0, s1 * radius, u1 * 2.0F, 1.0F,
-                    c1 * rIn, 0, s1 * rIn, u1 * 2.0F, 0.0F,
+                    c0 * (radius - w0), 0, s0 * (radius - w0), f0, 0.0F,
+                    c0 * (radius + w0 * 0.4F), 0, s0 * (radius + w0 * 0.4F), f0, 1.0F,
+                    c1 * (radius + w1 * 0.4F), 0, s1 * (radius + w1 * 0.4F), f1, 1.0F,
+                    c1 * (radius - w1), 0, s1 * (radius - w1), f1, 0.0F,
                     r, g, b, a);
         }
     }
 
+    /** Razor-sharp Spinning Pure-White Air Vortex Lance (NOT a circular ball!). */
     public static final class WindBlastRenderer extends EntityRenderer<WindBlastEntity> {
         public WindBlastRenderer(EntityRendererProvider.Context ctx) {
             super(ctx);
@@ -115,27 +104,49 @@ public final class AirEntityRenderers {
         @Override
         public void render(WindBlastEntity entity, float yaw, float partialTick, PoseStack poseStack, MultiBufferSource buffer, int light) {
             float t = entity.tickCount + partialTick;
-            float scale = entity.isAmplified() ? 1.48F : 1.05F;
+            Vec3 vel = entity.getDeltaMovement();
+            float moveYaw = (float) (Mth.atan2(vel.x, vel.z) * Mth.RAD_TO_DEG);
+            float horiz = (float) Math.sqrt(vel.x * vel.x + vel.z * vel.z);
+            float movePitch = (float) (-Mth.atan2(vel.y, horiz) * Mth.RAD_TO_DEG);
+            float scale = entity.isAmplified() ? 1.55F : 1.05F;
+
             poseStack.pushPose();
+            poseStack.mulPose(Axis.YP.rotationDegrees(moveYaw));
+            poseStack.mulPose(Axis.XP.rotationDegrees(movePitch));
+            poseStack.mulPose(Axis.ZP.rotationDegrees(t * 42.0F));
             poseStack.scale(scale, scale, scale);
 
-            // Pass 1: Bright luminous white-cyan inner wind core
+            // Pass 1: Sharp luminous pure-white spearhead core & crossed razor fins
             VertexConsumer coreVc = buffer.getBuffer(RenderType.entityTranslucentEmissive(WIND_FX_TEX));
-            poseStack.pushPose();
-            poseStack.mulPose(Axis.YP.rotationDegrees(t * 32.0F));
-            poseStack.mulPose(Axis.XP.rotationDegrees(t * 21.0F));
-            drawGlowingBox(poseStack, coreVc, 0.20F, 0.20F, 0.20F, 248, 254, 255, 230);
-            poseStack.popPose();
+            PoseStack.Pose p = poseStack.last();
+            for (int blade = 0; blade < 2; blade++) {
+                poseStack.pushPose();
+                poseStack.mulPose(Axis.ZP.rotationDegrees(blade * 90.0F));
+                PoseStack.Pose bp = poseStack.last();
+                // Sleek swept arrow-lance silhouette tapering cleanly to a sharp tip!
+                addQuadUV(coreVc, bp,
+                        0.0F, 0.0F, 0.78F, 0.5F, 0.0F,
+                        0.32F, 0.0F, -0.18F, 1.0F, 0.6F,
+                        0.0F, 0.0F, -0.75F, 0.5F, 1.0F,
+                        -0.32F, 0.0F, -0.18F, 0.0F, 0.6F,
+                        252, 253, 255, 240);
+                poseStack.popPose();
+            }
 
-            // Pass 2: Live scrolling Breeze wind rings swirling around the blast
-            VertexConsumer windVc = buffer.getBuffer(RenderType.breezeWind(WIND_FLOW_TEX, (t * 0.09F) % 1.0F, (-t * 0.14F) % 1.0F));
-            poseStack.pushPose();
-            poseStack.mulPose(Axis.YP.rotationDegrees(-t * 40.0F));
-            poseStack.mulPose(Axis.ZP.rotationDegrees(32.0F));
-            drawSpinningRing(poseStack, windVc, 0.48F, 0.18F, 14, 225, 250, 255, 225);
-            poseStack.mulPose(Axis.XP.rotationDegrees(86.0F));
-            drawSpinningRing(poseStack, windVc, 0.40F, 0.14F, 12, 165, 244, 255, 200);
-            poseStack.popPose();
+            // Pass 2: Spiraling silky pure-white air wake fins
+            VertexConsumer flowVc = buffer.getBuffer(RenderType.breezeWind(WIND_FLOW_TEX, (t * 0.08F) % 1.0F, (-t * 0.18F) % 1.0F));
+            for (int fin = 0; fin < 2; fin++) {
+                poseStack.pushPose();
+                poseStack.mulPose(Axis.ZP.rotationDegrees(fin * 90.0F + 45.0F));
+                PoseStack.Pose fp = poseStack.last();
+                addQuadUV(flowVc, fp,
+                        0.0F, 0.0F, 0.68F, 0.5F, 0.0F,
+                        0.52F, 0.0F, -0.45F, 1.0F, 0.8F,
+                        0.0F, 0.0F, -1.25F, 0.5F, 1.0F,
+                        -0.52F, 0.0F, -0.45F, 0.0F, 0.8F,
+                        238, 242, 248, 200);
+                poseStack.popPose();
+            }
 
             poseStack.popPose();
         }
@@ -146,6 +157,7 @@ public final class AirEntityRenderers {
         }
     }
 
+    /** Massive Full-Destructive Pure-White Tempest Crescent Blade! */
     public static final class WindSliceRenderer extends EntityRenderer<WindSliceEntity> {
         public WindSliceRenderer(EntityRendererProvider.Context ctx) {
             super(ctx);
@@ -164,14 +176,15 @@ public final class AirEntityRenderers {
             poseStack.mulPose(Axis.XP.rotationDegrees(movePitch));
             poseStack.mulPose(Axis.ZP.rotationDegrees(entity.getRollAngle()));
 
-            float halfWidth = entity.isAmplified() ? 3.10F : 2.05F;
-            float depth = entity.isAmplified() ? 1.55F : 1.05F;
-            float thickness = entity.isAmplified() ? 0.28F : 0.19F;
+            float sc = entity.getSliceScale();
+            float halfWidth = (entity.isAmplified() ? 3.35F : 2.45F) * sc;
+            float depth = (entity.isAmplified() ? 1.65F : 1.15F) * sc;
+            float thickness = (entity.isAmplified() ? 0.30F : 0.20F) * sc;
 
             PoseStack.Pose pose = poseStack.last();
-            int segs = 22;
+            int segs = 24;
 
-            // Pass 1: Sharp luminous white core blade
+            // Pass 1: Razor-bright pure-white leading crescent edge
             VertexConsumer coreVc = buffer.getBuffer(RenderType.entityTranslucentEmissive(WIND_FX_TEX));
             for (int i = 0; i < segs; i++) {
                 float f0 = i / (float) segs;
@@ -181,29 +194,27 @@ public final class AirEntityRenderers {
                 float taper0 = Math.max(0.02F, 1.0F - u0 * u0);
                 float taper1 = Math.max(0.02F, 1.0F - u1 * u1);
 
-                float x0 = u0 * halfWidth;
-                float x1 = u1 * halfWidth;
-                float zLead0 = taper0 * depth;
-                float zLead1 = taper1 * depth;
-                float zMid0 = zLead0 - (0.30F + taper0 * 0.45F);
-                float zMid1 = zLead1 - (0.30F + taper1 * 0.45F);
+                float x0 = u0 * halfWidth, x1 = u1 * halfWidth;
+                float zLead0 = taper0 * depth, zLead1 = taper1 * depth;
+                float zMid0 = zLead0 - (0.34F + taper0 * 0.52F) * sc;
+                float zMid1 = zLead1 - (0.34F + taper1 * 0.52F) * sc;
 
                 addQuadUV(coreVc, pose,
                         x0, thickness * 0.45F * taper0, zLead0, f0, 0.0F,
                         x1, thickness * 0.45F * taper1, zLead1, f1, 0.0F,
                         x1, 0.0F, zMid1, f1, 1.0F,
                         x0, 0.0F, zMid0, f0, 1.0F,
-                        248, 255, 255, 240);
+                        255, 255, 255, 245);
                 addQuadUV(coreVc, pose,
                         x0, -thickness * 0.45F * taper0, zLead0, f0, 0.0F,
                         x1, -thickness * 0.45F * taper1, zLead1, f1, 0.0F,
                         x1, 0.0F, zMid1, f1, 1.0F,
                         x0, 0.0F, zMid0, f0, 1.0F,
-                        185, 246, 255, 210);
+                        236, 240, 246, 215);
             }
 
-            // Pass 2: Wide scrolling RenderType.breezeWind shimmering crescent wake!
-            VertexConsumer flowVc = buffer.getBuffer(RenderType.breezeWind(WIND_FLOW_TEX, (t * 0.06F) % 1.0F, (-t * 0.18F) % 1.0F));
+            // Pass 2: Silky pure-white streaming wind wake
+            VertexConsumer flowVc = buffer.getBuffer(RenderType.breezeWind(WIND_FLOW_TEX, (t * 0.06F) % 1.0F, (-t * 0.22F) % 1.0F));
             for (int i = 0; i < segs; i++) {
                 float f0 = i / (float) segs;
                 float f1 = (i + 1) / (float) segs;
@@ -212,25 +223,23 @@ public final class AirEntityRenderers {
                 float taper0 = Math.max(0.02F, 1.0F - u0 * u0);
                 float taper1 = Math.max(0.02F, 1.0F - u1 * u1);
 
-                float x0 = u0 * halfWidth;
-                float x1 = u1 * halfWidth;
-                float zLead0 = taper0 * depth;
-                float zLead1 = taper1 * depth;
-                float zTail0 = zLead0 - (0.75F + taper0 * 1.15F);
-                float zTail1 = zLead1 - (0.75F + taper1 * 1.15F);
+                float x0 = u0 * halfWidth, x1 = u1 * halfWidth;
+                float zLead0 = taper0 * depth, zLead1 = taper1 * depth;
+                float zTail0 = zLead0 - (0.90F + taper0 * 1.45F) * sc;
+                float zTail1 = zLead1 - (0.90F + taper1 * 1.45F) * sc;
 
                 addQuadUV(flowVc, pose,
-                        x0, thickness * 0.85F * taper0, zLead0 + 0.08F, f0 * 2.0F, 0.0F,
-                        x1, thickness * 0.85F * taper1, zLead1 + 0.08F, f1 * 2.0F, 0.0F,
+                        x0, thickness * 0.90F * taper0, zLead0 + 0.08F, f0 * 2.0F, 0.0F,
+                        x1, thickness * 0.90F * taper1, zLead1 + 0.08F, f1 * 2.0F, 0.0F,
                         x1, 0.0F, zTail1, f1 * 2.0F, 1.0F,
                         x0, 0.0F, zTail0, f0 * 2.0F, 1.0F,
-                        205, 248, 255, 215);
+                        244, 246, 250, 215);
                 addQuadUV(flowVc, pose,
-                        x0, -thickness * 0.85F * taper0, zLead0 + 0.08F, f0 * 2.0F, 0.0F,
-                        x1, -thickness * 0.85F * taper1, zLead1 + 0.08F, f1 * 2.0F, 0.0F,
+                        x0, -thickness * 0.90F * taper0, zLead0 + 0.08F, f0 * 2.0F, 0.0F,
+                        x1, -thickness * 0.90F * taper1, zLead1 + 0.08F, f1 * 2.0F, 0.0F,
                         x1, 0.0F, zTail1, f1 * 2.0F, 1.0F,
                         x0, 0.0F, zTail0, f0 * 2.0F, 1.0F,
-                        145, 240, 255, 195);
+                        225, 230, 238, 195);
             }
 
             poseStack.popPose();
@@ -261,14 +270,11 @@ public final class AirEntityRenderers {
             this.blockRenderer.renderSingleBlock(entity.getBlockState(), poseStack, buffer, light, OverlayTexture.NO_OVERLAY);
             poseStack.popPose();
 
-            // Live scrolling Breeze wind currents gripping the hurled block
             poseStack.pushPose();
             poseStack.translate(0.0, 0.5, 0.0);
             poseStack.mulPose(Axis.YP.rotationDegrees(-t * 28.0F));
             VertexConsumer vc = buffer.getBuffer(RenderType.breezeWind(WIND_FLOW_TEX, (t * 0.08F) % 1.0F, (-t * 0.10F) % 1.0F));
-            drawSpinningRing(poseStack, vc, 0.92F, 0.24F, 14, 228, 252, 255, 210);
-            poseStack.mulPose(Axis.XP.rotationDegrees(62.0F));
-            drawSpinningRing(poseStack, vc, 0.86F, 0.20F, 14, 155, 244, 255, 185);
+            drawWindArcBlade(poseStack, vc, 0.88F, 0.16F, Mth.PI * 1.5F, 10, 245, 248, 252, 200);
             poseStack.popPose();
         }
 
@@ -291,20 +297,18 @@ public final class AirEntityRenderers {
             poseStack.translate(0.0, 0.25, 0.0);
             poseStack.scale(pulse, pulse, pulse);
 
-            // Luminous ghostly Soul core
             VertexConsumer coreVc = buffer.getBuffer(RenderType.entityTranslucentEmissive(WIND_FX_TEX));
             poseStack.pushPose();
             poseStack.mulPose(Axis.YP.rotationDegrees(t * 22.0F));
-            drawGlowingBox(poseStack, coreVc, 0.16F, 0.22F, 0.16F, 215, 254, 255, 245);
-            drawGlowingBox(poseStack, coreVc, 0.26F, 0.30F, 0.26F, 105, 238, 255, 135);
+            drawGlowingBox(poseStack, coreVc, 0.16F, 0.22F, 0.16F, 255, 255, 255, 248);
+            drawGlowingBox(poseStack, coreVc, 0.26F, 0.30F, 0.26F, 220, 228, 238, 130);
             poseStack.popPose();
 
-            // Scrolling ethereal spirit wisps orbiting the Soul
             VertexConsumer swirlVc = buffer.getBuffer(RenderType.breezeWind(WIND_FLOW_TEX, (t * 0.07F) % 1.0F, (-t * 0.12F) % 1.0F));
             poseStack.pushPose();
             poseStack.mulPose(Axis.YP.rotationDegrees(-t * 36.0F));
             poseStack.mulPose(Axis.ZP.rotationDegrees(26.0F));
-            drawSpinningRing(poseStack, swirlVc, 0.46F, 0.14F, 14, 135, 248, 255, 220);
+            drawWindArcBlade(poseStack, swirlVc, 0.44F, 0.10F, Mth.PI * 1.6F, 10, 248, 250, 255, 220);
             poseStack.popPose();
 
             poseStack.popPose();

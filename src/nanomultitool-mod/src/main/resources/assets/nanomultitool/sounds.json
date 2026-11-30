@@ -1,0 +1,65 @@
+{
+  "morph_shift": {
+    "subtitle": "subtitles.nanomultitool.morph_shift",
+    "sounds": [
+      {
+        "name": "nanomultitool:morph_shift",
+        "stream": false
+      }
+    ]
+  },
+  "charge_hum": {
+    "subtitle": "subtitles.nanomultitool.charge_hum",
+    "sounds": [
+      {
+        "name": "nanomultitool:charge_hum",
+        "stream": false
+      }
+    ]
+  },
+  "nano_strike": {
+    "subtitle": "subtitles.nanomultitool.nano_strike",
+    "sounds": [
+      {
+        "name": "nanomultitool:nano_strike",
+        "stream": false
+      }
+    ]
+  },
+  "bow_draw": {
+    "subtitle": "subtitles.nanomultitool.bow_draw",
+    "sounds": [
+      {
+        "name": "nanomultitool:bow_draw",
+        "stream": false
+      }
+    ]
+  },
+  "bow_fire": {
+    "subtitle": "subtitles.nanomultitool.bow_fire",
+    "sounds": [
+      {
+        "name": "nanomultitool:bow_fire",
+        "stream": false
+      }
+    ]
+  },
+  "mega_bow_fire": {
+    "subtitle": "subtitles.nanomultitool.mega_bow_fire",
+    "sounds": [
+      {
+        "name": "nanomultitool:mega_bow_fire",
+        "stream": false
+      }
+    ]
+  },
+  "mega_plasma_boom": {
+    "subtitle": "subtitles.nanomultitool.mega_plasma_boom",
+    "sounds": [
+      {
+        "name": "nanomultitool:mega_plasma_boom",
+        "stream": false
+      }
+    ]
+  }
+}

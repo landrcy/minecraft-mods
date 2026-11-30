@@ -1,48 +1,40 @@
 package com.airsteppers.entity;
 
 import com.airsteppers.registry.ModEntities;
+import com.airsteppers.registry.ModParticles;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Vector3f;
 
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
 /**
- * Charged large Crescent Wind Slice launched by holding and releasing left-click.
- * Carves cleanly through wood, dirt, stone, sandstone, glass, and leaves in a wide crescent arc.
+ * Full-Destructive Pure-White Tempest Crescent Slash.
+ * Sweeps a continuous mathematical curved crescent arc between ticks so it NEVER skips blocks
+ * or bugs on hit — keeps traveling for 55-120+ blocks carving cleanly through terrain & mobs!
  */
 public class WindSliceEntity extends Projectile {
     private static final EntityDataAccessor<Boolean> AMPLIFIED =
             SynchedEntityData.defineId(WindSliceEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Float> ROLL_ANGLE =
             SynchedEntityData.defineId(WindSliceEntity.class, EntityDataSerializers.FLOAT);
-
-    private static final DustParticleOptions SLICE_WHITE =
-            new DustParticleOptions(new Vector3f(0.95F, 0.99F, 1.0F), 1.55F);
-    private static final DustParticleOptions SLICE_CYAN =
-            new DustParticleOptions(new Vector3f(0.60F, 0.95F, 1.0F), 1.35F);
+    private static final EntityDataAccessor<Float> SCALE =
+            SynchedEntityData.defineId(WindSliceEntity.class, EntityDataSerializers.FLOAT);
 
     private int lifeTicks = 0;
-    private int blocksCarved = 0;
     private final Set<Integer> hitEntityIds = new HashSet<>();
 
     public WindSliceEntity(EntityType<? extends WindSliceEntity> type, Level level) {
@@ -50,20 +42,23 @@ public class WindSliceEntity extends Projectile {
     }
 
     public WindSliceEntity(Level level, LivingEntity owner, boolean amplified) {
+        this(level, owner, owner.getLookAngle().normalize(), amplified, amplified ? 1.45F : 1.0F);
+    }
+
+    public WindSliceEntity(Level level, LivingEntity owner, Vec3 direction, boolean amplified, float scale) {
         this(ModEntities.WIND_SLICE.get(), level);
         this.setOwner(owner);
         this.entityData.set(AMPLIFIED, amplified);
-        this.entityData.set(ROLL_ANGLE, (level.random.nextFloat() - 0.5F) * 28.0F);
-        Vec3 look = owner.getLookAngle();
+        this.entityData.set(ROLL_ANGLE, (level.random.nextFloat() - 0.5F) * 24.0F);
+        this.entityData.set(SCALE, scale);
+        Vec3 dir = direction.normalize();
         this.setPos(
-                owner.getX() + look.x * 1.1,
-                owner.getEyeY() - 0.15 + look.y * 1.1,
-                owner.getZ() + look.z * 1.1
+                owner.getX() + dir.x * 1.15,
+                owner.getEyeY() - 0.15 + dir.y * 1.15,
+                owner.getZ() + dir.z * 1.15
         );
-        this.setYRot(owner.getYRot());
-        this.setXRot(owner.getXRot());
-        double speed = amplified ? 2.25 : 1.75;
-        this.setDeltaMovement(look.scale(speed));
+        double speed = amplified ? 2.45 : 1.90;
+        this.setDeltaMovement(dir.scale(speed));
     }
 
     public boolean isAmplified() {
@@ -74,17 +69,23 @@ public class WindSliceEntity extends Projectile {
         return this.entityData.get(ROLL_ANGLE);
     }
 
+    public float getSliceScale() {
+        return this.entityData.get(SCALE);
+    }
+
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         builder.define(AMPLIFIED, false);
         builder.define(ROLL_ANGLE, 0.0F);
+        builder.define(SCALE, 1.0F);
     }
 
     @Override
     public void tick() {
         super.tick();
         lifeTicks++;
-        int maxLife = isAmplified() ? 32 : 24;
+        // Travels WAY farther and lasts for a long dramatic sweep!
+        int maxLife = isAmplified() ? 62 : 44;
         if (lifeTicks > maxLife) {
             this.discard();
             return;
@@ -97,30 +98,30 @@ public class WindSliceEntity extends Projectile {
         Vec3 up = right.cross(forward).normalize();
         double rollRad = Math.toRadians(getRollAngle());
         Vec3 arcAxis = right.scale(Math.cos(rollRad)).add(up.scale(Math.sin(rollRad))).normalize();
+        Vec3 arcNormal = arcAxis.cross(forward).normalize();
 
-        double halfWidth = isAmplified() ? 2.8 : 1.85;
+        float sc = getSliceScale();
+        double halfWidth = (isAmplified() ? 3.2 : 2.35) * sc;
+        double arcDepth = (isAmplified() ? 1.55 : 1.05) * sc;
 
-        // Crisp glowing crescent particles along the leading blade edge
         if (this.level().isClientSide) {
-            int pts = isAmplified() ? 14 : 10;
+            int pts = isAmplified() ? 18 : 12;
             for (int i = 0; i <= pts; i++) {
-                double u = (i / (double) pts) * 2.0 - 1.0; // -1..1
-                double curveBack = (1.0 - u * u) * (isAmplified() ? 1.15 : 0.78);
+                double u = (i / (double) pts) * 2.0 - 1.0;
+                double curveLead = (1.0 - u * u) * arcDepth;
                 Vec3 pt = this.position()
                         .add(arcAxis.scale(u * halfWidth))
-                        .add(forward.scale(curveBack));
-                this.level().addParticle(i % 2 == 0 ? SLICE_WHITE : SLICE_CYAN,
-                        pt.x, pt.y, pt.z, -vel.x * 0.05, 0.02, -vel.z * 0.05);
-            }
-            if (lifeTicks % 2 == 0) {
-                this.level().addParticle(ParticleTypes.SWEEP_ATTACK, getX(), getY(), getZ(), 0, 0, 0);
+                        .add(forward.scale(curveLead));
+                this.level().addParticle(
+                        i % 2 == 0 ? ModParticles.WIND_SLASH_STREAK.get() : ModParticles.WIND_WISP.get(),
+                        pt.x, pt.y, pt.z, -vel.x * 0.08, 0.02, -vel.z * 0.08);
             }
         } else {
-            // Slice entities along crescent width
-            AABB hitBox = this.getBoundingBox().inflate(halfWidth, 1.15, halfWidth);
+            // Slice all mobs along the wide crescent sweep
+            AABB hitBox = new AABB(this.position(), this.position().add(vel)).inflate(halfWidth, 1.5 * sc, halfWidth);
             List<LivingEntity> targets = this.level().getEntitiesOfClass(
                     LivingEntity.class, hitBox, e -> e != this.getOwner() && !hitEntityIds.contains(e.getId()));
-            float dmg = isAmplified() ? 20.0F : 12.0F;
+            float dmg = (isAmplified() ? 26.0F : 14.5F) * Math.min(1.3F, sc);
             for (LivingEntity target : targets) {
                 hitEntityIds.add(target.getId());
                 Entity owner = this.getOwner();
@@ -129,65 +130,49 @@ public class WindSliceEntity extends Projectile {
                 } else {
                     target.hurt(this.damageSources().generic(), dmg);
                 }
-                Vec3 knock = forward.scale(isAmplified() ? 2.1 : 1.45);
-                target.push(knock.x, 0.55, knock.z);
+                Vec3 knock = forward.scale(isAmplified() ? 2.45 : 1.65);
+                target.push(knock.x, 0.62, knock.z);
                 target.hurtMarked = true;
             }
 
-            // Tactical crescent cut through wood, dirt, stone, sandstone, glass, leaves
-            int maxCarve = isAmplified() ? 58 : 30;
-            int samples = isAmplified() ? 11 : 7;
-            for (int i = 0; i <= samples && blocksCarved < maxCarve; i++) {
-                double u = (i / (double) samples) * 2.0 - 1.0;
-                double curveBack = (1.0 - u * u) * (isAmplified() ? 1.15 : 0.75);
-                Vec3 sample = this.position()
-                        .add(arcAxis.scale(u * halfWidth))
-                        .add(forward.scale(curveBack));
-                BlockPos center = BlockPos.containing(sample);
-                for (int dy = 0; dy <= (isAmplified() ? 1 : 0); dy++) {
-                    BlockPos bp = center.above(dy);
-                    BlockState state = this.level().getBlockState(bp);
-                    if (state.isAir()) continue;
-                    if (canCarveBlock(state, bp)) {
-                        this.level().destroyBlock(bp, true, this.getOwner());
-                        blocksCarved++;
-                    } else if (state.getDestroySpeed(this.level(), bp) < 0 || state.getDestroySpeed(this.level(), bp) > 10.0F) {
-                        // Solid bedrock / obsidian stops the slice cleanly
-                        if (this.level() instanceof ServerLevel sl) {
-                            sl.sendParticles(ParticleTypes.GUST, getX(), getY(), getZ(), 2, 0.5, 0.3, 0.5, 0);
-                            sl.playSound(null, getX(), getY(), getZ(), SoundEvents.WIND_CHARGE_BURST.value(),
-                                    SoundSource.PLAYERS, 1.0F, 0.85F);
+            // Continuous multi-step TRUE CRESCENT carving between pos and pos + vel (zero skipped blocks!)
+            int subSteps = 3;
+            int samples = isAmplified() ? 17 : 13;
+            int thickLayers = isAmplified() ? 2 : 1;
+            for (int step = 0; step < subSteps; step++) {
+                Vec3 basePos = this.position().add(vel.scale(step / (double) subSteps));
+                for (int i = 0; i <= samples; i++) {
+                    double u = (i / (double) samples) * 2.0 - 1.0;
+                    double taper = 1.0 - u * u;
+                    double curveLead = taper * arcDepth;
+                    Vec3 pt = basePos.add(arcAxis.scale(u * halfWidth)).add(forward.scale(curveLead));
+                    for (int h = -thickLayers; h <= thickLayers; h++) {
+                        // Taper thickness toward the sharp crescent tips for a clean crescent trench!
+                        if (Math.abs(h) > 0 && taper < 0.35) continue;
+                        Vec3 sample = pt.add(arcNormal.scale(h * 0.72));
+                        BlockPos bp = BlockPos.containing(sample);
+                        BlockState state = this.level().getBlockState(bp);
+                        if (state.isAir()) continue;
+                        if (canDestroyBlock(state, bp)) {
+                            // Clean destructive carving — keeps flying straight through without stopping!
+                            this.level().destroyBlock(bp, false, this.getOwner());
                         }
-                        this.discard();
-                        return;
                     }
                 }
-            }
-
-            if (blocksCarved >= maxCarve) {
-                if (this.level() instanceof ServerLevel sl) {
-                    sl.sendParticles(ParticleTypes.GUST, getX(), getY(), getZ(), 2, 0.6, 0.3, 0.6, 0);
-                }
-                this.discard();
-                return;
             }
         }
 
         this.setPos(this.position().add(vel));
     }
 
-    private boolean canCarveBlock(BlockState state, BlockPos pos) {
-        if (WindBlastEntity.isFragileObstacle(state, pos)) {
-            return true;
-        }
-        // Protect block entities (chests, furnaces, spawners, etc.)
-        BlockEntity be = this.level().getBlockEntity(pos);
-        if (be != null) {
+    private boolean canDestroyBlock(BlockState state, BlockPos pos) {
+        if (state.is(Blocks.BEDROCK) || state.is(Blocks.END_PORTAL_FRAME)
+                || state.is(Blocks.BARRIER) || state.is(Blocks.OBSIDIAN)
+                || state.is(Blocks.CRYING_OBSIDIAN)) {
             return false;
         }
         float speed = state.getDestroySpeed(this.level(), pos);
-        // Carves wood, dirt, sand, stone, cobblestone, sandstone, deepslate (<= 3.5)
-        return speed >= 0.0F && speed <= (isAmplified() ? 4.5F : 3.2F);
+        return speed >= 0.0F;
     }
 
     @Override
@@ -195,8 +180,8 @@ public class WindSliceEntity extends Projectile {
         super.readAdditionalSaveData(tag);
         this.entityData.set(AMPLIFIED, tag.getBoolean("Amplified"));
         this.entityData.set(ROLL_ANGLE, tag.getFloat("Roll"));
+        this.entityData.set(SCALE, tag.contains("Scale") ? tag.getFloat("Scale") : 1.0F);
         this.lifeTicks = tag.getInt("Life");
-        this.blocksCarved = tag.getInt("Carved");
     }
 
     @Override
@@ -204,7 +189,7 @@ public class WindSliceEntity extends Projectile {
         super.addAdditionalSaveData(tag);
         tag.putBoolean("Amplified", isAmplified());
         tag.putFloat("Roll", getRollAngle());
+        tag.putFloat("Scale", getSliceScale());
         tag.putInt("Life", this.lifeTicks);
-        tag.putInt("Carved", this.blocksCarved);
     }
 }

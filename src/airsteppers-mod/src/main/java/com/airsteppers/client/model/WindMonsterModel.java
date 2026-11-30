@@ -219,7 +219,7 @@ public final class WindMonsterModel {
 
         // Diegetic minimalist energy feedback (zero HUD bars): aura opacity & brightness subtly breathe with energy
         float alphaBase = Mth.clamp(0.32F + energyFraction * 0.30F + Mth.sin(ageInTicks * 0.22F) * 0.04F, 0.26F, 0.68F);
-        int baseTint = FastColor.ARGB32.color((int) (alphaBase * 255.0F), 215, 248, 255);
+        int baseTint = FastColor.ARGB32.color((int) (alphaBase * 255.0F), 245, 247, 252);
 
         // Pass 1: Ghostly misty translucent silhouette
         VertexConsumer bodyVc = buffer.getBuffer(RenderType.entityTranslucent(TEXTURE));
@@ -230,7 +230,7 @@ public final class WindMonsterModel {
         poseStack.scale(1.035F, 1.025F, 1.035F);
         float scrollU = (ageInTicks * 0.018F) % 1.0F;
         float scrollV = (-ageInTicks * 0.055F) % 1.0F;
-        int windTint = FastColor.ARGB32.color((int) Mth.clamp((0.48F + energyFraction * 0.38F) * 255.0F, 100, 230), 235, 254, 255);
+        int windTint = FastColor.ARGB32.color((int) Mth.clamp((0.50F + energyFraction * 0.38F) * 255.0F, 110, 235), 252, 253, 255);
         VertexConsumer windVc = buffer.getBuffer(RenderType.breezeWind(WIND_FLOW_TEX, scrollU, scrollV));
         this.root.render(poseStack, windVc, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, windTint);
         poseStack.popPose();

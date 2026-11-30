@@ -34,7 +34,7 @@ public final class NanoBoltRenderer extends EntityRenderer<NanoBoltEntity> {
         float r = entity.isMega() ? 0.085F : 0.052F;
         float len = entity.isMega() ? 0.72F : 0.45F;
 
-        VertexConsumer vc = buffer.getBuffer(RenderType.entityTranslucentEmissive(NanoToolItemRenderer.CRIMSON_TEX));
+        VertexConsumer vc = buffer.getBuffer(RenderType.entityTranslucentEmissive(com.nanomultitool.NanoMultiToolMod.id("textures/entity/nano_crimson.png")));
         PoseStack.Pose p = poseStack.last();
         Matrix4f m = p.pose();
         // Crossed glowing crimson laser bolt blades
@@ -52,6 +52,6 @@ public final class NanoBoltRenderer extends EntityRenderer<NanoBoltEntity> {
 
     @Override
     public ResourceLocation getTextureLocation(NanoBoltEntity entity) {
-        return NanoToolItemRenderer.CRIMSON_TEX;
+        return com.nanomultitool.NanoMultiToolMod.id("textures/entity/nano_crimson.png");
     }
 }

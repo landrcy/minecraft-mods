@@ -2,11 +2,11 @@ package com.nanomultitool.item;
 
 import com.nanomultitool.entity.NanoBoltEntity;
 import com.nanomultitool.registry.ModDataComponents;
+import com.nanomultitool.registry.ModParticles;
+import com.nanomultitool.registry.ModSounds;
 import net.minecraft.ChatFormatting;
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.InteractionHand;
@@ -24,19 +24,14 @@ import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
-import org.joml.Vector3f;
 
 import java.util.List;
 
 /**
- * Obsidian-black & crimson nanotech morphing multi-tool.
- * Automatically transforms mid-swing into Pickaxe, Clean Shovel, Axe, Sword,
- * or Compound Bow (hold right-click), with per-form Tier-2 MEGA Overdrive upgrades.
+ * Two-handed monolithic obsidian-black & glowing crimson nanotech multi-tool.
+ * Uses custom synthesized sounds, custom registered particles, and exact 40-cube Blockbench morphing.
  */
 public class NanoMultiToolItem extends Item {
-    public static final DustParticleOptions CRIMSON_SPARK =
-            new DustParticleOptions(new Vector3f(1.0F, 0.12F, 0.18F), 0.9F);
-
     public NanoMultiToolItem(Properties properties) {
         super(properties.attributes(createBaseAttributes()));
     }
@@ -44,10 +39,10 @@ public class NanoMultiToolItem extends Item {
     private static ItemAttributeModifiers createBaseAttributes() {
         return ItemAttributeModifiers.builder()
                 .add(Attributes.ATTACK_DAMAGE,
-                        new AttributeModifier(BASE_ATTACK_DAMAGE_ID, 8.0, AttributeModifier.Operation.ADD_VALUE),
+                        new AttributeModifier(BASE_ATTACK_DAMAGE_ID, 9.0, AttributeModifier.Operation.ADD_VALUE),
                         EquipmentSlotGroup.MAINHAND)
                 .add(Attributes.ATTACK_SPEED,
-                        new AttributeModifier(BASE_ATTACK_SPEED_ID, -2.2, AttributeModifier.Operation.ADD_VALUE),
+                        new AttributeModifier(BASE_ATTACK_SPEED_ID, -2.3, AttributeModifier.Operation.ADD_VALUE),
                         EquipmentSlotGroup.MAINHAND)
                 .build();
     }
@@ -73,19 +68,12 @@ public class NanoMultiToolItem extends Item {
         return form.isMegaUnlocked(getMegaMask(stack));
     }
 
-    public static boolean isActiveFormMega(ItemStack stack) {
-        return isMega(stack, getActiveForm(stack));
-    }
-
     public static ToolForm determineBestFormForBlock(BlockState state) {
         if (state.is(BlockTags.MINEABLE_WITH_AXE) || state.is(BlockTags.LOGS) || state.is(BlockTags.LEAVES)) {
             return ToolForm.AXE;
         }
         if (state.is(BlockTags.MINEABLE_WITH_SHOVEL) || state.is(BlockTags.SAND) || state.is(BlockTags.DIRT)) {
             return ToolForm.SHOVEL;
-        }
-        if (state.is(BlockTags.MINEABLE_WITH_PICKAXE)) {
-            return ToolForm.PICKAXE;
         }
         return ToolForm.PICKAXE;
     }
@@ -98,14 +86,13 @@ public class NanoMultiToolItem extends Item {
         setActiveForm(stack, target);
         if (level instanceof ServerLevel sl) {
             boolean mega = isMega(stack, target);
-            sl.playSound(null, player.blockPosition(),
-                    mega ? SoundEvents.BEACON_ACTIVATE : SoundEvents.PISTON_EXTEND,
-                    SoundSource.PLAYERS, 0.38F, mega ? 1.55F : 1.75F);
-            sl.sendParticles(CRIMSON_SPARK,
-                    player.getX() + player.getLookAngle().x * 0.75,
-                    player.getEyeY() - 0.25,
-                    player.getZ() + player.getLookAngle().z * 0.75,
-                    mega ? 12 : 6, 0.22, 0.22, 0.22, 0.04);
+            sl.playSound(null, player.blockPosition(), ModSounds.MORPH_SHIFT.get(),
+                    SoundSource.PLAYERS, 0.72F, mega ? 0.88F : 1.08F);
+            sl.sendParticles(ModParticles.NANO_SHARD.get(),
+                    player.getX() + player.getLookAngle().x * 0.8,
+                    player.getEyeY() - 0.28,
+                    player.getZ() + player.getLookAngle().z * 0.8,
+                    mega ? 14 : 8, 0.25, 0.22, 0.25, 0.06);
         }
     }
 
@@ -117,14 +104,14 @@ public class NanoMultiToolItem extends Item {
                 || state.is(BlockTags.MINEABLE_WITH_SHOVEL)
                 || state.is(BlockTags.MINEABLE_WITH_AXE)
                 || state.is(BlockTags.LEAVES)) {
-            return mega ? 20.0F : 12.5F;
+            return mega ? 22.0F : 13.5F;
         }
-        return mega ? 8.0F : 5.0F;
+        return mega ? 8.5F : 5.5F;
     }
 
     @Override
     public boolean isCorrectToolForDrops(ItemStack stack, BlockState state) {
-        return true; // Netherite+ tier harvest for Pickaxe, Shovel, and Axe blocks
+        return true;
     }
 
     @Override
@@ -137,7 +124,7 @@ public class NanoMultiToolItem extends Item {
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
 
-        // Quick field upgrade: Shift + Right-Click while holding a MEGA Module in the other hand!
+        // Quick field upgrade: Shift + Right-Click while holding a MEGA Module in the other hand
         if (player.isShiftKeyDown()) {
             InteractionHand otherHand = hand == InteractionHand.MAIN_HAND ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
             ItemStack otherStack = player.getItemInHand(otherHand);
@@ -151,11 +138,13 @@ public class NanoMultiToolItem extends Item {
                         if (!player.getAbilities().instabuild) {
                             otherStack.shrink(1);
                         }
-                        level.playSound(null, player.blockPosition(), SoundEvents.ARMOR_EQUIP_NETHERITE.value(),
-                                SoundSource.PLAYERS, 1.0F, 1.35F);
+                        level.playSound(null, player.blockPosition(), ModSounds.MORPH_SHIFT.get(),
+                                SoundSource.PLAYERS, 1.0F, 0.72F);
                         if (level instanceof ServerLevel sl) {
-                            sl.sendParticles(CRIMSON_SPARK, player.getX(), player.getEyeY() - 0.3, player.getZ(),
-                                    24, 0.5, 0.4, 0.5, 0.08);
+                            sl.sendParticles(ModParticles.PLASMA_RING.get(), player.getX(), player.getEyeY() - 0.3, player.getZ(),
+                                    1, 0, 0, 0, 0);
+                            sl.sendParticles(ModParticles.NANO_SHARD.get(), player.getX(), player.getEyeY() - 0.3, player.getZ(),
+                                    24, 0.5, 0.4, 0.5, 0.12);
                         }
                     }
                     return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
@@ -163,9 +152,11 @@ public class NanoMultiToolItem extends Item {
             }
         }
 
-        // Hold Right-Click -> morph into Nano Compound Bow (or MEGA Railbow!)
+        // Hold Right-Click -> morph into Compound Bow / MEGA Railbow with custom laser tension sound
         if (!level.isClientSide) {
             morphWithFeedback(level, player, stack, ToolForm.BOW);
+            level.playSound(null, player.blockPosition(), ModSounds.BOW_DRAW.get(),
+                    SoundSource.PLAYERS, 0.65F, isMega(stack, ToolForm.BOW) ? 0.82F : 1.05F);
         }
         player.startUsingItem(hand);
         return InteractionResultHolder.consume(stack);
@@ -187,8 +178,8 @@ public class NanoMultiToolItem extends Item {
             level.addFreshEntity(bolt);
             stack.hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
             level.playSound(null, player.blockPosition(),
-                    megaBow ? SoundEvents.CROSSBOW_SHOOT : SoundEvents.ARROW_SHOOT,
-                    SoundSource.PLAYERS, 1.0F, megaBow ? 0.72F : 1.25F);
+                    megaBow ? ModSounds.MEGA_BOW_FIRE.get() : ModSounds.BOW_FIRE.get(),
+                    SoundSource.PLAYERS, 1.0F, 1.0F);
         }
     }
 

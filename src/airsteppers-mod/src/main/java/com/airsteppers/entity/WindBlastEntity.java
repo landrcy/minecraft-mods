@@ -1,15 +1,14 @@
 package com.airsteppers.entity;
 
 import com.airsteppers.registry.ModEntities;
+import com.airsteppers.registry.ModParticles;
+import com.airsteppers.registry.ModSounds;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.Entity;
@@ -25,21 +24,16 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Vector3f;
 
 import java.util.List;
 
 /**
- * Visible white air blast fired by quick left-click with empty hand.
- * Shatters fragile obstacles and deals snappy wind damage + knockback.
+ * Razor-sharp pure-white Air Vortex Lance / Wind Dagger fired on quick left-click.
+ * Uses custom registered white wind-slash particles and custom sound effects (NOT a circular ball!).
  */
 public class WindBlastEntity extends Projectile {
     private static final EntityDataAccessor<Boolean> AMPLIFIED =
             SynchedEntityData.defineId(WindBlastEntity.class, EntityDataSerializers.BOOLEAN);
-    private static final DustParticleOptions WIND_WHITE =
-            new DustParticleOptions(new Vector3f(0.92F, 0.98F, 1.0F), 1.15F);
-    private static final DustParticleOptions WIND_CYAN =
-            new DustParticleOptions(new Vector3f(0.68F, 0.95F, 1.0F), 0.9F);
 
     private int lifeTicks = 0;
 
@@ -51,13 +45,13 @@ public class WindBlastEntity extends Projectile {
         this(ModEntities.WIND_BLAST.get(), level);
         this.setOwner(owner);
         this.entityData.set(AMPLIFIED, amplified);
-        Vec3 look = owner.getLookAngle();
+        Vec3 look = owner.getLookAngle().normalize();
         this.setPos(
                 owner.getX() + look.x * 0.85,
                 owner.getEyeY() - 0.12 + look.y * 0.85,
                 owner.getZ() + look.z * 0.85
         );
-        double speed = amplified ? 2.45 : 1.95;
+        double speed = amplified ? 2.95 : 2.35;
         this.setDeltaMovement(look.scale(speed));
     }
 
@@ -74,7 +68,7 @@ public class WindBlastEntity extends Projectile {
     public void tick() {
         super.tick();
         lifeTicks++;
-        if (lifeTicks > (isAmplified() ? 28 : 22)) {
+        if (lifeTicks > (isAmplified() ? 32 : 24)) {
             this.discard();
             return;
         }
@@ -83,18 +77,14 @@ public class WindBlastEntity extends Projectile {
         Vec3 pos = this.position();
         Vec3 next = pos.add(vel);
 
-        // Client-visible crisp white air vortex trail
         if (this.level().isClientSide) {
-            int count = isAmplified() ? 4 : 3;
+            int count = isAmplified() ? 4 : 2;
             for (int i = 0; i < count; i++) {
                 double frac = i / (double) count;
-                double px = pos.x + vel.x * frac + (random.nextDouble() - 0.5) * 0.25;
-                double py = pos.y + vel.y * frac + (random.nextDouble() - 0.5) * 0.25;
-                double pz = pos.z + vel.z * frac + (random.nextDouble() - 0.5) * 0.25;
-                this.level().addParticle(i % 2 == 0 ? WIND_WHITE : WIND_CYAN, px, py, pz, -vel.x * 0.08, 0.02, -vel.z * 0.08);
-            }
-            if (lifeTicks % 2 == 0) {
-                this.level().addParticle(ParticleTypes.CLOUD, pos.x, pos.y, pos.z, 0.0, 0.01, 0.0);
+                this.level().addParticle(
+                        i == 0 ? ModParticles.WIND_SLASH_STREAK.get() : ModParticles.WIND_WISP.get(),
+                        pos.x + vel.x * frac, pos.y + vel.y * frac, pos.z + vel.z * frac,
+                        -vel.x * 0.06, 0.01, -vel.z * 0.06);
             }
         }
 
@@ -111,7 +101,7 @@ public class WindBlastEntity extends Projectile {
     }
 
     private void shatterWeakBlocksAlong(Vec3 from, Vec3 to) {
-        double radius = isAmplified() ? 1.15 : 0.75;
+        double radius = isAmplified() ? 1.35 : 0.85;
         AABB box = new AABB(from, to).inflate(radius);
         BlockPos min = BlockPos.containing(box.minX, box.minY, box.minZ);
         BlockPos max = BlockPos.containing(box.maxX, box.maxY, box.maxZ);
@@ -135,10 +125,7 @@ public class WindBlastEntity extends Projectile {
                 || state.is(Blocks.COBWEB)
                 || state.is(Blocks.TORCH)
                 || state.is(Blocks.WALL_TORCH)
-                || state.is(Blocks.SOUL_TORCH)
-                || state.is(Blocks.SOUL_WALL_TORCH)
                 || state.is(Blocks.LANTERN)
-                || state.is(Blocks.SOUL_LANTERN)
                 || state.is(Blocks.SCAFFOLDING)
                 || state.is(Blocks.SNOW)
                 || state.is(Blocks.DECORATED_POT)
@@ -155,17 +142,19 @@ public class WindBlastEntity extends Projectile {
         if (this.level().isClientSide) return;
         Entity target = result.getEntity();
         Entity owner = this.getOwner();
-        float dmg = isAmplified() ? 8.5F : 5.0F;
+        float dmg = isAmplified() ? 11.5F : 6.0F;
         if (owner instanceof LivingEntity livingOwner) {
             target.hurt(this.damageSources().mobProjectile(this, livingOwner), dmg);
         } else {
             target.hurt(this.damageSources().generic(), dmg);
         }
-        Vec3 push = this.getDeltaMovement().normalize().scale(isAmplified() ? 1.45 : 1.0);
-        target.push(push.x, 0.36, push.z);
+        Vec3 push = this.getDeltaMovement().normalize().scale(isAmplified() ? 1.65 : 1.05);
+        target.push(push.x, 0.38, push.z);
         target.hurtMarked = true;
         burstImpact();
-        this.discard();
+        if (!isAmplified()) {
+            this.discard();
+        }
     }
 
     @Override
@@ -176,18 +165,16 @@ public class WindBlastEntity extends Projectile {
         BlockState state = this.level().getBlockState(hitPos);
         if (isFragileObstacle(state, hitPos)) {
             this.level().destroyBlock(hitPos, true, this.getOwner());
-            // Punch right through weak obstacles
             return;
         }
-        // Small AoE knockback on solid wall impact
         List<LivingEntity> nearby = this.level().getEntitiesOfClass(
                 LivingEntity.class,
-                this.getBoundingBox().inflate(isAmplified() ? 2.4 : 1.6),
+                this.getBoundingBox().inflate(isAmplified() ? 2.8 : 1.8),
                 e -> e != this.getOwner()
         );
         for (LivingEntity e : nearby) {
-            Vec3 away = e.position().subtract(this.position()).normalize().scale(0.8);
-            e.push(away.x, 0.32, away.z);
+            Vec3 away = e.position().subtract(this.position()).normalize().scale(0.95);
+            e.push(away.x, 0.35, away.z);
             e.hurtMarked = true;
         }
         burstImpact();
@@ -195,11 +182,11 @@ public class WindBlastEntity extends Projectile {
     }
 
     private void burstImpact() {
-        if (this.level() instanceof ServerLevel serverLevel) {
-            serverLevel.sendParticles(ParticleTypes.GUST, getX(), getY(), getZ(), 1, 0, 0, 0, 0);
-            serverLevel.sendParticles(ParticleTypes.CLOUD, getX(), getY(), getZ(), 8, 0.25, 0.25, 0.25, 0.08);
-            serverLevel.playSound(null, getX(), getY(), getZ(), SoundEvents.WIND_CHARGE_BURST.value(),
-                    SoundSource.PLAYERS, 0.7F, 1.35F);
+        if (this.level() instanceof ServerLevel sl) {
+            sl.sendParticles(ModParticles.WIND_SLASH_STREAK.get(), getX(), getY(), getZ(), 10, 0.3, 0.3, 0.3, 0.14);
+            sl.sendParticles(ModParticles.WIND_WISP.get(), getX(), getY(), getZ(), 6, 0.25, 0.25, 0.25, 0.08);
+            sl.playSound(null, getX(), getY(), getZ(), ModSounds.WIND_LANCE.get(),
+                    SoundSource.PLAYERS, 0.65F, 1.25F);
         }
     }
 
