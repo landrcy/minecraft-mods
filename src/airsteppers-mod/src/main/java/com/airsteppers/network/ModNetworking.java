@@ -33,6 +33,7 @@ public final class ModNetworking {
     public static final int ACTION_Z_GALE_BLINK = 15;
     public static final int ACTION_X_CYCLONE_PULL = 16;
     public static final int ACTION_C_TEMPEST_BARRAGE = 17;
+    public static final int ACTION_AIR_DASH = 18;
 
     private ModNetworking() {
     }

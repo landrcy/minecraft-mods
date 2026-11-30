@@ -40,6 +40,7 @@ public final class AirPlayerData {
     public int zCooldown = 0;
     public int xCooldown = 0;
     public int cCooldown = 0;
+    public int dashCooldown = 0;
 
     public boolean hasGrabbedBlock() {
         return grabbedBlockStateId != 0 && !Block.stateById(grabbedBlockStateId).isAir();

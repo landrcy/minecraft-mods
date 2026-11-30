@@ -338,6 +338,32 @@ public final class AirMovementHandler {
                     ModNetworking.syncToTrackingAndSelf(player);
                 }
             }
+            case ModNetworking.ACTION_AIR_DASH -> {
+                // Double-tap W (+1.0) or S (-1.0) directional Air Dash!
+                if (data.dashCooldown <= 0) {
+                    data.dashCooldown = data.monsterActive ? 7 : 12;
+                    float dirSign = value < 0.0F ? -1.0F : 1.0F;
+                    Vec3 look = player.getLookAngle();
+                    Vec3 horiz = new Vec3(look.x, 0.0, look.z);
+                    if (horiz.lengthSqr() < 1e-4) {
+                        horiz = new Vec3(0.0, 0.0, 1.0);
+                    } else {
+                        horiz = horiz.normalize();
+                    }
+                    double dashSpeed = data.monsterActive ? 2.35 : 1.68;
+                    double upBoost = player.onGround() ? 0.34 : (dirSign > 0 ? Math.max(0.14, look.y * 0.65) : 0.22);
+                    player.setDeltaMovement(horiz.x * dirSign * dashSpeed, upBoost, horiz.z * dirSign * dashSpeed);
+                    player.hurtMarked = true;
+                    player.resetFallDistance();
+                    level.sendParticles(ModParticles.WIND_WISP.get(), player.getX(), player.getY() + 0.85, player.getZ(),
+                            18, 0.55, 0.4, 0.55, 0.14);
+                    level.sendParticles(ModParticles.WIND_SLASH_STREAK.get(), player.getX(), player.getY() + 0.85, player.getZ(),
+                            12, 0.45, 0.35, 0.45, 0.18);
+                    level.playSound(null, player.blockPosition(), ModSounds.GALE_BLINK.get(),
+                            SoundSource.PLAYERS, 0.95F, dirSign > 0 ? 1.08F : 0.88F);
+                    ModNetworking.syncToTrackingAndSelf(player);
+                }
+            }
             default -> {
             }
         }
@@ -367,6 +393,7 @@ public final class AirMovementHandler {
         if (data.zCooldown > 0) data.zCooldown--;
         if (data.xCooldown > 0) data.xCooldown--;
         if (data.cCooldown > 0) data.cCooldown--;
+        if (data.dashCooldown > 0) data.dashCooldown--;
         if (data.soulRipCooldown > 0) data.soulRipCooldown--;
 
         if (data.monsterActive && data.ghostEmergeTicks < 16) {

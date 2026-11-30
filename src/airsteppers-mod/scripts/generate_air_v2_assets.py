@@ -172,149 +172,142 @@ def write_ogg(samples, filename, sr=44100):
     os.remove(wav_path)
 
 
-def bandpass_noise(n, sr, f_start, f_end, rng):
-    """Simple smooth swept resonant filtered noise for realistic crisp anime wind audio!"""
+def biquad_bp(noise, sr, f_curve, q_curve):
+    """True 2nd-order resonant bandpass filter (constant-skirt/peak gain) for realistic howling & rushing wind."""
+    n = len(noise)
     out = [0.0] * n
-    y1 = y2 = 0.0
+    x1 = x2 = y1 = y2 = 0.0
+    for i in range(n):
+        fc = max(45.0, min(sr * 0.42, f_curve[i]))
+        Q = max(0.45, q_curve[i])
+        w0 = math.tau * fc / sr
+        cw = math.cos(w0)
+        sw = math.sin(w0)
+        alpha = sw / (2.0 * Q)
+        b0 = alpha
+        b1 = 0.0
+        b2 = -alpha
+        a0 = 1.0 + alpha
+        a1 = -2.0 * cw
+        a2 = 1.0 - alpha
+        x0 = noise[i]
+        y0 = (b0 * x0 + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2) / a0
+        x2, x1 = x1, x0
+        y2, y1 = y1, y0
+        out[i] = y0
+    return out
+
+
+def pink_noise(n, rng):
+    """Smooth 1/f pink noise — the acoustic foundation of natural rushing wind."""
+    b0 = b1 = b2 = b3 = b4 = b5 = b6 = 0.0
+    out = [0.0] * n
+    for i in range(n):
+        w = rng.random() * 2.0 - 1.0
+        b0 = 0.99886 * b0 + w * 0.0555179
+        b1 = 0.99332 * b1 + w * 0.0750759
+        b2 = 0.96900 * b2 + w * 0.1538520
+        b3 = 0.86650 * b3 + w * 0.3104856
+        b4 = 0.55000 * b4 + w * 0.5329522
+        b5 = -0.7616 * b5 - w * 0.0168980
+        out[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.14
+        b6 = w * 0.115926
+    return out
+
+
+def wind_gust(sr, dur, f_lo, f_hi, q_lo, q_hi, attack, decay, rng, whistle=0.0):
+    """Layered natural wind gust: low rushing air body + mid turbulent breeze + optional airy whistle."""
+    n = int(sr * dur)
+    pn = pink_noise(n, rng)
+    wn = [rng.random() * 2.0 - 1.0 for _ in range(n)]
+    fc_body = [f_lo + (f_hi - f_lo) * (i / max(1, n - 1)) for i in range(n)]
+    q_body = [q_lo + (q_hi - q_lo) * (i / max(1, n - 1)) for i in range(n)]
+    body = biquad_bp(pn, sr, fc_body, q_body)
+
+    fc_air = [min(6500.0, f * 2.4 + 420.0) for f in fc_body]
+    q_air = [0.95] * n
+    air = biquad_bp(wn, sr, fc_air, q_air)
+
+    wh = [0.0] * n
+    if whistle > 0.0:
+        fc_w = [min(4200.0, f * 1.65) for f in fc_body]
+        wh = biquad_bp(pn, sr, fc_w, [7.5] * n)
+
+    out = [0.0] * n
     for i in range(n):
         u = i / max(1, n - 1)
-        fc = f_start + (f_end - f_start) * u
-        alpha = min(0.95, math.tau * fc / sr)
-        x = rng.random() * 2.0 - 1.0
-        # 1-pole LP minus 2nd LP = smooth resonant airy band!
-        y1 += alpha * (x - y1)
-        y2 += (alpha * 0.45) * (y1 - y2)
-        out[i] = y1 - y2
+        env = min(1.0, u / max(1e-4, attack)) * math.exp(-max(0.0, u - attack) * decay)
+        # Organic subtle gust flutter
+        flut = 0.86 + 0.14 * math.sin(u * math.tau * 3.5)
+        out[i] = (body[i] * 1.45 + air[i] * 0.42 + wh[i] * whistle) * env * flut
     return out
 
 
 def synth_air_sounds():
     sr = 44100
-    rng = random.Random(101)
+    rng = random.Random(202)
 
-    # 1. air_jump.ogg: Crisp kinetic pressurized air-step snap-whoosh (0.28s, totally distinct from vanilla wind charge!)
-    n = int(sr * 0.28)
-    bn = bandpass_noise(n, sr, 950.0, 2900.0, rng)
-    s = []
-    ph = 0.0
-    for i in range(n):
-        t = i / sr
-        u = i / n
-        f = 160.0 + 480.0 * math.exp(-t * 28.0)
-        ph += math.tau * f / sr
-        snap = math.sin(ph) * math.exp(-t * 22.0) * 0.65
-        whoosh = bn[i] * math.sin(u * math.pi) * math.exp(-t * 6.0) * 2.4
-        s.append(snap + whoosh)
+    # 1. air_jump.ogg: Crisp upward rushing gust of air ("fwoosh!") — pure organic wind!
+    s = wind_gust(sr, 0.34, 340.0, 1450.0, 1.3, 2.2, attack=0.10, decay=4.6, rng=rng, whistle=0.22)
     write_ogg(s, "air_jump")
 
-    # 2. hover_hum.ogg: Soft airy levitation wind coil (0.45s)
-    n = int(sr * 0.45)
-    bn = bandpass_noise(n, sr, 500.0, 1400.0, rng)
-    s = [bn[i] * math.sin((i / n) * math.pi) * 2.2 + math.sin(math.tau * (220 + 140 * (i / n)) * (i / sr)) * math.sin((i / n) * math.pi) * 0.22 for i in range(n)]
+    # 2. hover_hum.ogg: Soft billowing breeze & swirling updraft wind
+    s = wind_gust(sr, 0.58, 280.0, 620.0, 1.8, 2.8, attack=0.25, decay=2.1, rng=rng, whistle=0.35)
     write_ogg(s, "hover_hum")
 
-    # 3. rocket_launch.ogg: Dramatic sonic white-air boom + supersonic rush (0.68s)
-    n = int(sr * 0.68)
-    bn = bandpass_noise(n, sr, 2800.0, 650.0, rng)
-    s = []
-    ph = 0.0
-    for i in range(n):
-        t = i / sr
-        f = 48.0 + 220.0 * math.exp(-t * 16.0)
-        ph += math.tau * f / sr
-        boom = math.tanh(math.sin(ph) * 1.9) * math.exp(-t * 5.8) * 0.88
-        gale = bn[i] * math.exp(-t * 2.4) * 2.6
-        s.append(boom + gale)
-    write_ogg(s, "rocket_launch")
+    # 3. rocket_launch.ogg: Heavy pressure-wave wind burst erupting into roaring high-speed jet-stream gale!
+    n = int(sr * 0.85)
+    g1 = wind_gust(sr, 0.85, 190.0, 1280.0, 0.85, 1.9, attack=0.05, decay=2.4, rng=rng, whistle=0.38)
+    g2 = wind_gust(sr, 0.85, 950.0, 320.0, 1.4, 1.1, attack=0.12, decay=2.2, rng=rng, whistle=0.25)
+    write_ogg([g1[i] * 1.2 + g2[i] * 0.9 for i in range(n)], "rocket_launch")
 
-    # 4. air_brake.ogg: Crisp pressurized air-stop hiss (0.26s)
-    n = int(sr * 0.26)
-    bn = bandpass_noise(n, sr, 2400.0, 700.0, rng)
-    s = [bn[i] * math.exp(-(i / sr) * 10.0) * 2.5 for i in range(n)]
+    # 4. air_brake.ogg: Sharp decelerating wash of rushing air stopping dead
+    s = wind_gust(sr, 0.32, 1650.0, 310.0, 1.6, 1.0, attack=0.08, decay=5.2, rng=rng, whistle=0.18)
     write_ogg(s, "air_brake")
 
-    # 5. wind_lance.ogg: Razor whipping air dagger cut (0.24s)
-    n = int(sr * 0.24)
-    bn = bandpass_noise(n, sr, 1200.0, 3800.0, rng)
-    s = []
-    ph = 0.0
-    for i in range(n):
-        t = i / sr
-        f = 580.0 + 1800.0 * math.exp(-t * 24.0)
-        ph += math.tau * f / sr
-        s.append(bn[i] * math.exp(-t * 10.0) * 2.5 + math.sin(ph) * math.exp(-t * 19.0) * 0.55)
+    # 5. wind_lance.ogg: Fast sharp whipping air-cut ("whip-fshh!")
+    s = wind_gust(sr, 0.28, 720.0, 2600.0, 1.5, 2.8, attack=0.06, decay=5.8, rng=rng, whistle=0.42)
     write_ogg(s, "wind_lance")
 
-    # 6. crescent_slash.ogg: Deep howling anime tempest crescent gale (0.62s)
-    n = int(sr * 0.62)
-    bn = bandpass_noise(n, sr, 2600.0, 520.0, rng)
-    s = []
-    ph = 0.0
-    for i in range(n):
-        t = i / sr
-        u = i / n
-        f = 320.0 + 950.0 * math.exp(-t * 8.5)
-        ph += math.tau * f / sr
-        howl = math.sin(ph) * math.exp(-t * 4.5) * 0.52
-        rip = bn[i] * (math.sin(u * math.pi) ** 0.55) * 2.8
-        sub = math.sin(math.tau * 72.0 * t) * math.exp(-t * 6.5) * 0.55
-        s.append(howl + rip + sub)
-    write_ogg(s, "crescent_slash")
+    # 6. crescent_slash.ogg: Huge sweeping hurricane gale blade tearing through the air!
+    n = int(sr * 0.72)
+    g1 = wind_gust(sr, 0.72, 1850.0, 290.0, 1.4, 2.2, attack=0.07, decay=2.9, rng=rng, whistle=0.55)
+    g2 = wind_gust(sr, 0.72, 320.0, 1100.0, 1.0, 1.6, attack=0.05, decay=3.4, rng=rng, whistle=0.25)
+    write_ogg([g1[i] + g2[i] * 0.95 for i in range(n)], "crescent_slash")
 
-    # 7. ghost_emerge.ogg: Haunting echoing Wind Monster emergence roar! (0.95s)
-    n = int(sr * 0.95)
-    bn = bandpass_noise(n, sr, 420.0, 1900.0, rng)
-    s = []
-    ph1 = ph2 = 0.0
-    for i in range(n):
-        t = i / sr
-        u = i / n
-        f1 = 92.0 + 165.0 * math.sin(u * math.pi)
-        f2 = f1 * 1.498
-        ph1 += math.tau * f1 / sr
-        ph2 += math.tau * f2 / sr
-        env = math.sin(u * math.pi) ** 0.7
-        roar = math.tanh((math.sin(ph1) + 0.6 * math.sin(ph2)) * 1.6) * env * 0.72
-        gale = bn[i] * env * 2.4
-        s.append(roar + gale)
-    write_ogg(s, "ghost_emerge")
+    # 7. ghost_emerge.ogg: Deep howling canyon-wind tempest rising like a phantom gale!
+    n = int(sr * 1.05)
+    pn = pink_noise(n, rng)
+    fc1 = [180.0 + 420.0 * math.sin((i / n) * math.pi) for i in range(n)]
+    fc2 = [340.0 + 780.0 * math.sin((i / n) * math.pi) for i in range(n)]
+    low_howl = biquad_bp(pn, sr, fc1, [3.2] * n)
+    hi_howl = biquad_bp(pn, sr, fc2, [6.5] * n)
+    rush = wind_gust(sr, 1.05, 240.0, 920.0, 0.9, 1.6, attack=0.18, decay=1.8, rng=rng, whistle=0.3)
+    write_ogg([(low_howl[i] * 1.3 + hi_howl[i] * 0.85 + rush[i]) * math.sin((i / n) * math.pi) for i in range(n)], "ghost_emerge")
 
-    # 8. soul_rip.ogg: Eerie wind vacuum inhale + crystalline spirit chime (0.58s)
-    n = int(sr * 0.58)
-    bn = bandpass_noise(n, sr, 600.0, 2600.0, rng)
-    s = []
-    for i in range(n):
-        t = i / sr
-        u = i / n
-        chime = (math.sin(math.tau * 880.0 * t) + 0.5 * math.sin(math.tau * 1318.5 * t)) * math.exp(-t * 5.2) * 0.55
-        suck = bn[i] * (u ** 1.2) * math.exp(-t * 3.0) * 2.1
-        s.append(chime + suck)
-    write_ogg(s, "soul_rip")
+    # 8. soul_rip.ogg: Eerie rushing inward draft + airy ghostly sigh
+    n = int(sr * 0.65)
+    g1 = wind_gust(sr, 0.65, 360.0, 1680.0, 2.4, 6.2, attack=0.32, decay=3.6, rng=rng, whistle=0.75)
+    write_ogg(g1, "soul_rip")
 
-    # 9. gale_blink.ogg: Instant wind-step teleport snap (0.22s)
-    n = int(sr * 0.22)
-    bn = bandpass_noise(n, sr, 3400.0, 900.0, rng)
-    s = [bn[i] * math.exp(-(i / sr) * 14.0) * 2.8 + math.sin(math.tau * 1420.0 * (i / sr)) * math.exp(-(i / sr) * 32.0) * 0.5 for i in range(n)]
+    # 9. gale_blink.ogg: Crisp rapid directional air-dash / wind-step ("FWSHH!")
+    s = wind_gust(sr, 0.26, 2100.0, 480.0, 1.3, 1.8, attack=0.05, decay=6.2, rng=rng, whistle=0.35)
     write_ogg(s, "gale_blink")
 
-    # 10. cyclone_pull.ogg: Vortex spiral suction + sky-launch burst (0.72s)
-    n = int(sr * 0.72)
-    bn = bandpass_noise(n, sr, 450.0, 2400.0, rng)
-    s = []
-    for i in range(n):
-        t = i / sr
-        u = i / n
-        mod = 0.65 + 0.35 * math.sin(t * 48.0)
-        burst = math.sin(math.tau * 85.0 * (t - 0.36)) * math.exp(-(t - 0.36) * 10.0) * 0.85 if t >= 0.36 else 0.0
-        s.append(bn[i] * mod * math.sin(u * math.pi) * 2.6 + burst)
-    write_ogg(s, "cyclone_pull")
+    # 10. cyclone_pull.ogg: Spinning tornado wind vortex sucking inward then erupting in an updraft roar!
+    n = int(sr * 0.82)
+    pn = pink_noise(n, rng)
+    fc = [260.0 + 980.0 * ((i / n) ** 1.3) + 180.0 * math.sin(i / sr * 36.0) for i in range(n)]
+    vort = biquad_bp(pn, sr, fc, [2.8] * n)
+    rush = wind_gust(sr, 0.82, 220.0, 1200.0, 1.0, 1.8, attack=0.15, decay=2.0, rng=rng, whistle=0.45)
+    write_ogg([(vort[i] * 1.2 + rush[i]) * (0.75 + 0.25 * math.sin(i / sr * 42.0)) for i in range(n)], "cyclone_pull")
 
     names = ("air_jump", "hover_hum", "rocket_launch", "air_brake", "wind_lance",
              "crescent_slash", "ghost_emerge", "soul_rip", "gale_blink", "cyclone_pull")
     sounds_json = {nm: {"subtitle": f"subtitles.airsteppers.{nm}", "sounds": [{"name": f"airsteppers:{nm}", "stream": False}]} for nm in names}
     with open(os.path.join(RES_DIR, "sounds.json"), "w") as f:
         json.dump(sounds_json, f, indent=2)
-    print("Synthesized 10 custom Air Steppers .ogg sounds + sounds.json.")
+    print("Synthesized 10 authentic multi-band rushing-wind .ogg sounds + sounds.json.")
 
 
 def make_custom_particles():

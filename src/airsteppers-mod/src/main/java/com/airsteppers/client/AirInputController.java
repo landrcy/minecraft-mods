@@ -15,6 +15,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
@@ -29,11 +30,12 @@ import net.neoforged.neoforge.client.event.RenderPlayerEvent;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * Air Steppers v2.0 Client Input & First-Person Handler:
+ * Air Steppers v2.2 Client Input & First-Person Handler:
  * - Infinite mid-air jumps
  * - Hold Jump mid-air -> Hover -> Release Jump -> Rocket Flight (Spacebar OFF) -> Press Jump again -> Stop!
+ * - Double-tap W or S -> Directional Air Dash!
+ * - Flying First-Person Pose: BOTH hands sticking out ahead & actively moving/banking in the rushing wind!
  * - Empty-hand [Q] Wind Monster Surge + [Z] Gale Blink + [X] Cyclone Pull + [C] Tempest Barrage
- * - Fixed pure-white wind attachments hugging ONLY the visible hand + First-Person Ghost Wind Monster Claws!
  */
 @EventBusSubscriber(modid = AirSteppersMod.MOD_ID, bus = EventBusSubscriber.Bus.GAME, value = Dist.CLIENT)
 public final class AirInputController {
@@ -46,6 +48,8 @@ public final class AirInputController {
     private static float localTendrilLength = 6.5F;
     private static float prevYaw = 0.0F;
     private static float smoothedBank = 0.0F;
+    private static long lastWPressMs = 0L;
+    private static long lastSPressMs = 0L;
 
     private AirInputController() {
     }
@@ -57,9 +61,46 @@ public final class AirInputController {
         if (player == null || mc.screen != null || event.getAction() != GLFW.GLFW_PRESS) {
             return;
         }
+        if (!AirSteppersItem.isWearing(player)) {
+            return;
+        }
+
         // [Q] triggers Wind Monster Surge ONLY when wearing Air Steppers with an EMPTY main hand!
-        if (event.getKey() == GLFW.GLFW_KEY_Q && AirSteppersItem.isWearing(player) && player.getMainHandItem().isEmpty()) {
+        if (event.getKey() == GLFW.GLFW_KEY_Q && player.getMainHandItem().isEmpty()) {
             ModNetworking.sendToServer(ModNetworking.ACTION_Q_MONSTER_SURGE, 0.0F);
+            return;
+        }
+
+        // Double-tap W (forward) or S (backward) -> Directional Air Dash!
+        long now = System.currentTimeMillis();
+        int key = event.getKey();
+        if (key == GLFW.GLFW_KEY_W) {
+            if (now - lastWPressMs <= 280L) {
+                lastWPressMs = 0L;
+                triggerClientAirDash(player, 1.0F);
+            } else {
+                lastWPressMs = now;
+            }
+        } else if (key == GLFW.GLFW_KEY_S) {
+            if (now - lastSPressMs <= 280L) {
+                lastSPressMs = 0L;
+                triggerClientAirDash(player, -1.0F);
+            } else {
+                lastSPressMs = now;
+            }
+        }
+    }
+
+    private static void triggerClientAirDash(LocalPlayer player, float dirSign) {
+        AirPlayerData data = player.getData(ModAttachments.AIR_DATA);
+        ModNetworking.sendToServer(ModNetworking.ACTION_AIR_DASH, dirSign);
+        Vec3 look = player.getLookAngle();
+        Vec3 horiz = new Vec3(look.x, 0.0, look.z);
+        if (horiz.lengthSqr() > 1e-4) {
+            horiz = horiz.normalize();
+            double speed = data.monsterActive ? 2.35 : 1.68;
+            double up = player.onGround() ? 0.34 : (dirSign > 0 ? Math.max(0.14, look.y * 0.65) : 0.22);
+            player.setDeltaMovement(horiz.x * dirSign * speed, up, horiz.z * dirSign * speed);
         }
     }
 
@@ -287,18 +328,72 @@ public final class AirInputController {
         if (player == null || player.isSpectator() || !AirSteppersItem.isWearing(player)) {
             return;
         }
-        // ONLY attach wind effects to the MAIN_HAND (stops any phantom floating ring on empty left screen!)
+
+        AirPlayerData data = player.getData(ModAttachments.AIR_DATA);
+        boolean isFlying = data.flightState == AirPlayerData.FLIGHT_ROCKET;
+
+        // While Rocket Flying with empty hand, cancel off-hand so our custom dual outstretched flight hands render cleanly!
         if (event.getHand() != InteractionHand.MAIN_HAND) {
+            if (isFlying && player.getMainHandItem().isEmpty() && event.getItemStack().isEmpty()) {
+                event.setCanceled(true);
+            }
             return;
         }
 
-        AirPlayerData data = player.getData(ModAttachments.AIR_DATA);
         float pt = event.getPartialTick();
         float t = player.tickCount + pt;
         PoseStack pose = event.getPoseStack();
 
-        // 1. Clean see-through pure-white wind aura sheath wrapping OUTSIDE your actual hand (ZERO clipping inside!)
-        if (event.getItemStack().isEmpty()) {
+        // 0. ROCKET FLIGHT FIRST-PERSON POSE: BOTH hands sticking straight out in front & actively moving/banking in the rushing wind!
+        if (isFlying && event.getItemStack().isEmpty()) {
+            event.setCanceled(true);
+            PlayerRenderer playerRenderer = (PlayerRenderer) mc.getEntityRenderDispatcher().getRenderer(player);
+            int light = event.getPackedLight();
+            float bank = data.bankingRoll;
+
+            for (int sideSign : new int[]{-1, 1}) {
+                boolean isRight = sideSign > 0;
+                // Dynamic living turbulence & wind-swimming motion in the slipstream!
+                float waveY = Mth.sin(t * 0.42F + sideSign * 1.4F) * 0.045F + Mth.cos(t * 0.78F) * 0.015F;
+                float waveX = Mth.cos(t * 0.36F + sideSign * 0.9F) * 0.032F;
+                float bankLift = -sideSign * (bank * 0.0045F);
+                float steerPitch = Mth.sin(t * 0.34F + sideSign) * 7.5F;
+                float steerYaw = sideSign * (-10.0F + Mth.cos(t * 0.28F) * 6.0F);
+
+                pose.pushPose();
+                // Both arms extended boldly forward in front of the camera!
+                pose.translate(sideSign * 0.42F + waveX, -0.34F + waveY + bankLift, -0.78F + Mth.sin(t * 0.5F + sideSign) * 0.035F);
+                pose.mulPose(Axis.ZP.rotationDegrees(bank * 0.55F + sideSign * 14.0F));
+                pose.mulPose(Axis.YP.rotationDegrees(steerYaw));
+                pose.mulPose(Axis.XP.rotationDegrees(82.0F + steerPitch));
+                pose.scale(0.92F, 0.92F, 0.92F);
+
+                // Render actual skinned player hand reaching forward!
+                if (isRight) {
+                    playerRenderer.renderRightHand(pose, event.getMultiBufferSource(), light, player);
+                } else {
+                    playerRenderer.renderLeftHand(pose, event.getMultiBufferSource(), light, player);
+                }
+
+                // Wrap outstretched hand in silky pure-white rushing wind aura sheath!
+                pose.pushPose();
+                float armCx = isRight ? (-6.0F / 16.0F) : (6.0F / 16.0F);
+                pose.translate(armCx, 6.0F / 16.0F, 0.0F);
+                VertexConsumer auraVc = event.getMultiBufferSource().getBuffer(RenderType.breezeWind(
+                        AirEntityRenderers.WIND_FLOW_TEX,
+                        (t * 0.06F) % 1.0F,
+                        (-t * 0.24F) % 1.0F
+                ));
+                AirEntityRenderers.drawGlowingBox(pose, auraVc,
+                        2.55F / 16.0F, 6.55F / 16.0F, 2.55F / 16.0F,
+                        252, 253, 255, 165);
+                pose.popPose();
+
+                pose.popPose();
+            }
+        }
+        // 1. Clean see-through pure-white wind aura sheath wrapping OUTSIDE your actual hand when not rocket flying!
+        else if (event.getItemStack().isEmpty()) {
             boolean isRight = player.getMainArm() == HumanoidArm.RIGHT;
             float f = isRight ? 1.0F : -1.0F;
             float equip = event.getEquipProgress();
