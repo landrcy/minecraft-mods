@@ -214,89 +214,88 @@ public final class NanoFirstPersonHandler {
         PlayerRenderer playerRenderer = (PlayerRenderer) mc.getEntityRenderDispatcher().getRenderer(player);
 
         if (usingBow || renderForm == ToolForm.BOW) {
-            // ==================== FORWARD-FACING COMPOUND BOW / MEGA RAILBOW STANCE ====================
-            // +X in NanoMegaRigData is FORWARD (bow riser & arrowhead); +84 deg YP aims +X straight forward (-Z)!
+            // ==================== FORWARD-FACING COMPOUND BOW LOCKED DIRECTLY IN LEFT HAND ====================
+            // +62 deg YP aims curved riser & plasma arrow forward while showcasing the sculpted side of the bow!
             float aimPull = usingBow ? 1.0F : 0.0F;
             pose.pushPose();
             pose.translate(
-                    Mth.lerp(aimPull, 0.28F, 0.16F) + breathX - morphBlend * 0.10F,
-                    Mth.lerp(aimPull, -0.34F, -0.22F) + breathY + morphBlend * 0.08F,
-                    Mth.lerp(aimPull, -1.08F, -1.16F) + bowDraw * 0.08F
+                    Mth.lerp(aimPull, 0.20F, 0.16F) + breathX - morphBlend * 0.08F,
+                    Mth.lerp(aimPull, -0.26F, -0.20F) + breathY + morphBlend * 0.06F,
+                    Mth.lerp(aimPull, -0.90F, -0.94F) + bowDraw * 0.05F
             );
-            pose.mulPose(Axis.YP.rotationDegrees(Mth.lerp(morphBlend, 84.0F, 64.0F)));
-            pose.mulPose(Axis.ZP.rotationDegrees(Mth.lerp(aimPull, -8.0F, -2.0F)));
+            pose.mulPose(Axis.YP.rotationDegrees(Mth.lerp(morphBlend, 62.0F, 44.0F)));
+            pose.mulPose(Axis.ZP.rotationDegrees(Mth.lerp(aimPull, -10.0F, -3.0F)));
             pose.mulPose(Axis.XP.rotationDegrees(-4.0F));
-            float bowScale = mega ? 0.62F : 0.72F;
+            float bowScale = mega ? 0.60F : 0.68F;
             pose.scale(bowScale, bowScale, bowScale);
             pose.translate(0.0F, -0.56F, 0.0F);
             NanoToolItemRenderer.renderLiveRig(pose, buffer, light, ToolForm.BOW, mega, bowDraw, morphBlend, morphSpeed);
             pose.popPose();
 
-            // Left hand reaching cleanly forward from bottom-left to brace the bow riser (properly oriented -X pitch!)
+            // Left hand fist lands DIRECTLY ON the bow riser handle (+0.17, -0.34, -0.89) — ZERO floating gap!
             pose.pushPose();
-            pose.translate(-0.20F, -0.58F + breathY, -0.28F);
-            pose.mulPose(Axis.YP.rotationDegrees(-24.0F));
+            pose.translate(Mth.lerp(aimPull, -0.12F, -0.16F), -0.46F + breathY, -0.52F);
+            pose.mulPose(Axis.YP.rotationDegrees(-40.0F));
             pose.mulPose(Axis.ZP.rotationDegrees(14.0F));
-            pose.mulPose(Axis.XP.rotationDegrees(-76.0F));
-            pose.scale(0.68F, 0.68F, 0.68F);
+            pose.mulPose(Axis.XP.rotationDegrees(-75.0F));
+            pose.scale(0.64F, 0.64F, 0.64F);
             renderCenteredArm(playerRenderer, player, pose, buffer, light, false);
             pose.popPose();
 
-            // Right hand reaching from bottom-right to grip/pull back the glowing crimson bowstring!
+            // Right hand gripping & pulling back the glowing crimson bowstring nock directly!
             pose.pushPose();
-            pose.translate(0.46F, -0.52F + breathY, -0.18F + bowDraw * 0.22F);
-            pose.mulPose(Axis.YP.rotationDegrees(18.0F));
+            pose.translate(0.46F, -0.42F + breathY, -0.34F + bowDraw * 0.22F);
+            pose.mulPose(Axis.YP.rotationDegrees(34.0F));
             pose.mulPose(Axis.ZP.rotationDegrees(-14.0F));
-            pose.mulPose(Axis.XP.rotationDegrees(-80.0F));
-            pose.scale(0.68F, 0.68F, 0.68F);
+            pose.mulPose(Axis.XP.rotationDegrees(-76.0F));
+            pose.scale(0.64F, 0.64F, 0.64F);
             renderCenteredArm(playerRenderer, player, pose, buffer, light, true);
             pose.popPose();
         } else {
-            // ==================== HEROIC UPRIGHT TWO-HANDED WEAPON STANCE ====================
-            // Smooth, readable overhead-to-forward chop swing (held steady during morphPauseTicks!)
+            // ==================== DIAGONAL TWO-HANDED AXE-CHOPPING STANCE (SIDE PROFILE VISIBLE!) ====================
+            // Smooth, weighty diagonal overhead-to-forward chop swing (held steady during morphPauseTicks!)
             float rawSwing = morphPauseTicks > 0 ? 0.0F : Math.max(event.getSwingProgress(), cleanSwingAnim);
             float swingArc = Mth.sin(rawSwing * Mth.PI);
-            float swingFwd = swingArc * 0.20F;
-            float swingDrop = -swingArc * 0.14F;
-            float swingSweepX = -swingArc * 0.14F;
-            // After YP(+74), local -Z pitches the weapon head STRAIGHT FORWARD into the target!
-            float swingChopZ = -swingArc * 56.0F;
-            float swingRollX = swingArc * 10.0F;
+            float swingFwd = swingArc * 0.22F;
+            float swingDrop = -swingArc * 0.16F;
+            float swingSweepX = -swingArc * 0.18F;
+            float swingChopZ = -swingArc * 52.0F;
+            float swingRollX = swingArc * 12.0F;
 
-            // 1. Render the EXACT 40-cube Nano Multi-Tool upright & facing FORWARD in crisp heroic 3/4 view!
+            // 1. Render Nano Multi-Tool tilted diagonally like holding a heavy axe ready to chop!
+            // YP(+42 deg) clearly displays the sculpted side profile of Pickaxe, Axe, Shovel, Sword & spinning crimson core!
             pose.pushPose();
             pose.translate(
-                    Mth.lerp(morphBlend, 0.28F, 0.08F) + breathX + swingSweepX,
-                    Mth.lerp(morphBlend, -0.30F, -0.18F) + breathY + swingDrop,
-                    Mth.lerp(morphBlend, -0.94F, -0.90F) - swingFwd
+                    Mth.lerp(morphBlend, 0.26F, 0.08F) + breathX + swingSweepX,
+                    Mth.lerp(morphBlend, -0.34F, -0.20F) + breathY + swingDrop,
+                    Mth.lerp(morphBlend, -0.92F, -0.88F) - swingFwd
             );
-            // YP(+74) aims Pickaxe/Axe/Sword/Shovel forward; during morph pause turns to +36 so full silhouette is showcased!
-            pose.mulPose(Axis.YP.rotationDegrees(Mth.lerp(morphBlend, 74.0F, 36.0F)));
-            pose.mulPose(Axis.ZP.rotationDegrees(Mth.lerp(morphBlend, -12.0F, -4.0F) + swingChopZ));
-            pose.mulPose(Axis.XP.rotationDegrees(-6.0F + swingRollX));
-            float toolScale = mega ? 0.62F : 0.70F;
+            pose.mulPose(Axis.YP.rotationDegrees(Mth.lerp(morphBlend, 42.0F, 26.0F)));
+            pose.mulPose(Axis.ZP.rotationDegrees(Mth.lerp(morphBlend, -26.0F, -12.0F) + swingChopZ));
+            pose.mulPose(Axis.XP.rotationDegrees(-10.0F + swingRollX));
+            float toolScale = mega ? 0.60F : 0.68F;
             pose.scale(toolScale, toolScale, toolScale);
             pose.translate(0.0F, -0.46F, 0.0F);
             NanoToolItemRenderer.renderLiveRig(pose, buffer, light, renderForm, mega, 0.0F, morphBlend, morphSpeed);
             pose.popPose();
 
-            // 2. Left hand coming cleanly from bottom-left to grip the lower pommel (ZERO weapon obstruction!)
+            // 2. Left hand gripping the BOTTOM of the diagonal handle (exact pommel lock!)
             pose.pushPose();
-            pose.translate(-0.08F + swingSweepX * 0.45F, -0.70F + breathY + swingDrop * 0.5F, -0.44F - swingFwd * 0.45F);
-            pose.mulPose(Axis.YP.rotationDegrees(-36.0F));
-            pose.mulPose(Axis.ZP.rotationDegrees(16.0F));
-            pose.mulPose(Axis.XP.rotationDegrees(-74.0F + swingChopZ * 0.35F));
-            pose.scale(0.64F, 0.64F, 0.64F);
+            pose.translate(-0.10F + swingSweepX * 0.45F, -0.68F + breathY + swingDrop * 0.5F, -0.48F - swingFwd * 0.45F);
+            pose.mulPose(Axis.YP.rotationDegrees(-38.0F));
+            pose.mulPose(Axis.ZP.rotationDegrees(18.0F));
+            pose.mulPose(Axis.XP.rotationDegrees(-72.0F + swingChopZ * 0.35F));
+            pose.scale(0.62F, 0.62F, 0.62F);
             renderCenteredArm(playerRenderer, player, pose, buffer, light, false);
             pose.popPose();
 
-            // 3. Right hand coming cleanly from bottom-right to grip the upper shaft right below the crimson core!
+            // 3. Right hand gripping the TOP of the diagonal handle right below the glowing crimson core!
             pose.pushPose();
-            pose.translate(0.50F + swingSweepX * 0.60F, -0.56F + breathY + swingDrop * 0.65F, -0.42F - swingFwd * 0.60F);
-            pose.mulPose(Axis.YP.rotationDegrees(24.0F));
-            pose.mulPose(Axis.ZP.rotationDegrees(-12.0F));
-            pose.mulPose(Axis.XP.rotationDegrees(-78.0F + swingChopZ * 0.45F));
-            pose.scale(0.64F, 0.64F, 0.64F);
+            pose.translate(0.48F + swingSweepX * 0.65F, -0.40F + breathY + swingDrop * 0.65F, -0.52F - swingFwd * 0.65F);
+            pose.mulPose(Axis.YP.rotationDegrees(26.0F));
+            pose.mulPose(Axis.ZP.rotationDegrees(-14.0F));
+            pose.mulPose(Axis.XP.rotationDegrees(-76.0F + swingChopZ * 0.45F));
+            pose.scale(0.62F, 0.62F, 0.62F);
             renderCenteredArm(playerRenderer, player, pose, buffer, light, true);
             pose.popPose();
         }

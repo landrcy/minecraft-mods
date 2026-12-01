@@ -374,9 +374,11 @@ public final class AirInputController {
             pose.translate(0.0, bounce, 0.0);
         }
 
-        // Suspend player cleanly inside the Full-Body Wind Monster's open ribcage (+0.75 blocks up so monster feet plant right on ground!)
+        // Suspend player HIGH UP inside the Full-Body Wind Monster's upper chest (+1.15 blocks up, matching CameraMixin 1:1!)
         if (data.monsterActive && data.flightState != AirPlayerData.FLIGHT_ROCKET) {
-            float hover = 0.75F + Mth.sin(t * 0.14F) * 0.06F;
+            float emerge = Mth.clamp((data.ghostEmergeTicks + event.getPartialTick()) / 14.0F, 0.0F, 1.0F);
+            float ease = 1.0F - (1.0F - emerge) * (1.0F - emerge);
+            float hover = (1.15F * ease) + Mth.sin(t * 0.14F) * 0.05F * ease;
             pose.translate(0.0, hover, 0.0);
         }
 
@@ -430,7 +432,7 @@ public final class AirInputController {
         MultiBufferSource buffer = event.getMultiBufferSource();
         int light = event.getPackedLight();
 
-        // 0. ROCKET FLIGHT FIRST-PERSON POSE: Both hands outstretched forward & moving/banking in the rushing wind!
+        // 0. ROCKET FLIGHT FIRST-PERSON POSE: Rock-steady aerodynamic Superman flight hands (tiny slipstream micro-buzz, ZERO falling flail!)
         if (isFlying) {
             event.setCanceled(true);
             PlayerRenderer playerRenderer = (PlayerRenderer) mc.getEntityRenderDispatcher().getRenderer(player);
@@ -438,19 +440,18 @@ public final class AirInputController {
 
             for (int sideSign : new int[]{-1, 1}) {
                 boolean isRight = sideSign > 0;
-                float waveY = Mth.sin(t * 0.42F + sideSign * 1.4F) * 0.042F + Mth.cos(t * 0.78F) * 0.014F;
-                float waveX = Mth.cos(t * 0.36F + sideSign * 0.9F) * 0.032F;
-                float bankLift = -sideSign * (bank * 0.0045F);
-                float steerPitch = Mth.sin(t * 0.34F + sideSign) * 7.0F;
-                float steerYaw = sideSign * (10.0F + Mth.cos(t * 0.28F) * 6.0F);
+                float microY = Mth.sin(t * 0.55F + sideSign * 1.2F) * 0.008F;
+                float microX = Mth.cos(t * 0.45F + sideSign) * 0.005F;
+                float bankLift = -sideSign * (bank * 0.0035F);
+                float steerPitch = Mth.sin(t * 0.40F + sideSign) * 1.4F;
+                float steerYaw = sideSign * 8.0F;
 
                 pose.pushPose();
-                // Shoulder sits naturally near player body (z=-0.16), arm reaches boldly forward to z=-0.92!
-                pose.translate(sideSign * 0.46F + waveX, -0.34F + waveY + bankLift, -0.16F + Mth.sin(t * 0.5F + sideSign) * 0.035F);
-                pose.mulPose(Axis.ZP.rotationDegrees(bank * 0.55F - sideSign * 10.0F));
+                pose.translate(sideSign * 0.44F + microX, -0.32F + microY + bankLift, -0.18F);
+                pose.mulPose(Axis.ZP.rotationDegrees(bank * 0.42F - sideSign * 8.0F));
                 pose.mulPose(Axis.YP.rotationDegrees(steerYaw));
-                pose.mulPose(Axis.XP.rotationDegrees(-86.0F + steerPitch));
-                pose.scale(0.92F, 0.92F, 0.92F);
+                pose.mulPose(Axis.XP.rotationDegrees(-88.0F + steerPitch));
+                pose.scale(0.90F, 0.90F, 0.90F);
 
                 renderSkinnedHandWithAura(playerRenderer, player, pose, buffer, light, isRight, t, 0.45F, data.monsterActive);
                 pose.popPose();
@@ -737,25 +738,25 @@ public final class AirInputController {
                 (-t * 0.075F) % 1.0F
         ));
         AirEntityRenderers.drawGlowingBox(pose, innerVc,
-                2.48F / 16.0F, 6.45F / 16.0F, 2.48F / 16.0F,
-                250, 252, 255, 115);
+                2.85F / 16.0F, 6.78F / 16.0F, 2.85F / 16.0F,
+                250, 252, 255, 112);
 
         VertexConsumer outerVc = buffer.getBuffer(RenderType.breezeWind(
                 AirEntityRenderers.WIND_FLOW_TEX,
                 (-t * 0.02F) % 1.0F,
                 (-t * 0.11F) % 1.0F
         ));
-        float breathe = 1.0F + Mth.sin(t * 0.16F) * 0.03F;
+        float breathe = 1.0F + Mth.sin(t * 0.16F) * 0.025F;
         AirEntityRenderers.drawGlowingBox(pose, outerVc,
-                (2.95F / 16.0F) * breathe, (6.85F / 16.0F) * breathe, (2.95F / 16.0F) * breathe,
-                240, 244, 252, 58);
+                (3.25F / 16.0F) * breathe, (7.12F / 16.0F) * breathe, (3.25F / 16.0F) * breathe,
+                240, 244, 252, 54);
 
         pose.popPose();
     }
 
     /**
      * Renders the player's actual skinned arm centered at X=0 (shoulder at Y=0, fist at Y=+12/16),
-     * wrapped cleanly OUTSIDE with a see-through pure-white wind aura sheath.
+     * wrapped cleanly OUTSIDE with a see-through pure-white wind aura sheath (clears outer skin sleeves!).
      * In Monster Form, also fits sleek, non-clipping translucent spectral wind talons directly off the fingertips!
      */
     private static void renderSkinnedHandWithAura(
@@ -785,14 +786,14 @@ public final class AirInputController {
         float armCx = isRight ? (-6.0F / 16.0F) : (6.0F / 16.0F);
         pose.translate(armCx, 6.0F / 16.0F, 0.0F);
 
-        int alpha = (int) Mth.clamp(115 + intensity * 105, 100, 225);
+        int alpha = (int) Mth.clamp(112 + intensity * 100, 96, 220);
         VertexConsumer auraVc = buffer.getBuffer(RenderType.breezeWind(
                 AirEntityRenderers.WIND_FLOW_TEX,
                 (t * (0.035F + intensity * 0.05F)) % 1.0F,
                 (-t * (0.12F + intensity * 0.14F)) % 1.0F
         ));
         AirEntityRenderers.drawGlowingBox(pose, auraVc,
-                2.52F / 16.0F, 6.48F / 16.0F, 2.52F / 16.0F,
+                2.85F / 16.0F, 6.78F / 16.0F, 2.85F / 16.0F,
                 250, 252, 255, alpha);
 
         // Sleek Monster Form translucent spectral wind talons extending smoothly off your fingertips!
@@ -801,7 +802,7 @@ public final class AirInputController {
                 float cx = c * (1.25F / 16.0F);
                 float clawLen = (c == 0 ? 3.5F : 2.8F) / 16.0F;
                 pose.pushPose();
-                pose.translate(cx, (6.3F / 16.0F) + clawLen * 0.5F, -0.015F);
+                pose.translate(cx, (6.7F / 16.0F) + clawLen * 0.5F, -0.015F);
                 pose.mulPose(Axis.XP.rotationDegrees(-12.0F));
                 pose.mulPose(Axis.ZP.rotationDegrees(c * -7.0F));
                 AirEntityRenderers.drawGlowingBox(pose, auraVc,

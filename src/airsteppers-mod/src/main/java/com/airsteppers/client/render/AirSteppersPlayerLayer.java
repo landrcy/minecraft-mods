@@ -89,8 +89,8 @@ public class AirSteppersPlayerLayer extends RenderLayer<AbstractClientPlayer, Pl
             float lungeZ = data.qSurgeTicks > 0 ? -Mth.sin((data.qSurgeTicks / 24.0F) * Mth.PI) * 1.55F : 0.0F;
 
             poseStack.pushPose();
-            // Full-body monster feet end at y=+36 model pixels (+2.25 blocks), aligning cleanly with the ground while player hovers +0.75 blocks inside its chest!
-            poseStack.translate(0.0F, (1.0F - ease) * 0.65F, lungeZ);
+            // Player hovers +1.15 blocks up inside the upper chest; +0.40F puts monster feet (+2.25 + 0.40 = 2.65) cleanly on ground!
+            poseStack.translate(0.0F, 0.40F + (1.0F - ease) * 0.65F, lungeZ);
             float scale = 0.25F + ease * 0.75F;
             poseStack.scale(scale, scale, scale);
             this.monsterModel.render(
@@ -121,12 +121,12 @@ public class AirSteppersPlayerLayer extends RenderLayer<AbstractClientPlayer, Pl
     ) {
         poseStack.pushPose();
         arm.translateAndRotate(poseStack);
-        // Wrap cleanly outside the lower forearm & hand (zero clipping inside the arm!)
+        // Wrap cleanly outside BOTH base arm and outer skin sleeves (zero clipping!)
         poseStack.translate(isLeft ? (1.0F / 16.0F) : (-1.0F / 16.0F), 5.5F / 16.0F, 0.0F);
-        float breathe = 1.0F + Mth.sin(ageInTicks * 0.16F) * 0.03F + chargeBoost * 0.08F;
-        int alpha = (int) Mth.clamp(115 + chargeBoost * 95 + (amplified ? 30 : 0), 95, 235);
+        float breathe = 1.0F + Mth.sin(ageInTicks * 0.16F) * 0.025F + chargeBoost * 0.08F;
+        int alpha = (int) Mth.clamp(110 + chargeBoost * 95 + (amplified ? 30 : 0), 90, 230);
         AirEntityRenderers.drawGlowingBox(poseStack, vc,
-                (2.55F / 16.0F) * breathe, (5.2F / 16.0F) * breathe, (2.55F / 16.0F) * breathe,
+                (2.82F / 16.0F) * breathe, (5.55F / 16.0F) * breathe, (2.82F / 16.0F) * breathe,
                 250, 252, 255, alpha);
         poseStack.popPose();
     }

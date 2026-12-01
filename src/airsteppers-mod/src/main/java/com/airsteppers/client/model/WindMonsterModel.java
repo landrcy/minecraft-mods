@@ -373,11 +373,11 @@ public final class WindMonsterModel {
         this.leftArm.zRot = lZRot;
         this.rightArm.zRot = rZRot;
 
-        float alphaBase = Mth.clamp(0.56F + Mth.sin(ageInTicks * 0.22F) * 0.04F, 0.48F, 0.66F);
-        int baseTint = FastColor.ARGB32.color((int) (alphaBase * 255.0F), 245, 248, 255);
+        float alphaBase = Mth.clamp(0.46F + Mth.sin(ageInTicks * 0.22F) * 0.04F, 0.40F, 0.54F);
+        int baseTint = FastColor.ARGB32.color((int) (alphaBase * 255.0F), 238, 244, 255);
 
-        // Pass 1: Ghostly misty translucent full-body silhouette
-        VertexConsumer bodyVc = buffer.getBuffer(RenderType.entityTranslucent(TEXTURE));
+        // Pass 1: Shadow-free luminous translucent full-body phantom silhouette (zero dark shadow/depth-fight bugs!)
+        VertexConsumer bodyVc = buffer.getBuffer(RenderType.entityTranslucentEmissive(TEXTURE));
         this.root.render(poseStack, bodyVc, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, baseTint);
 
         // Pass 2: Live scrolling RenderType.breezeWind wind currents racing upward across the entire full body
