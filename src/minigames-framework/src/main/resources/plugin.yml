@@ -1,0 +1,15 @@
+name: Minigames
+version: '${version}'
+main: io.github.landrcy.minigames.MinigamesPlugin
+api-version: '${minecraftVersion}'
+description: Modular server-side minigame framework for Paper 26.3
+authors:
+  - landrcy
+
+permissions:
+  minigames.play:
+    description: Allows joining, leaving, and viewing minigames.
+    default: true
+  minigames.admin:
+    description: Allows creating, configuring, starting, stopping, and reloading minigame arenas.
+    default: op

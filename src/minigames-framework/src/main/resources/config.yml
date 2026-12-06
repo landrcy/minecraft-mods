@@ -1,0 +1,23 @@
+# Minigames Server-Side Framework Configuration
+messages:
+  prefix: "<dark_gray>[<gradient:#ffaa00:#ff5555><bold>Minigames</bold></gradient><dark_gray>] <gray>"
+
+session:
+  # Seconds to pause in ENDING state after a match concludes before resetting the arena
+  ending-delay-seconds: 5
+  # Whether to display a live boss bar for countdowns and match timers
+  enable-bossbar: true
+  # Whether to display a per-session sidebar scoreboard
+  enable-sidebar: true
+  # Whether to register the built-in 'template' sandbox game for testing arenas
+  register-template-game: true
+
+# Optional fallback return location if a player's saved snapshot world is unavailable
+fallback-lobby:
+  enabled: false
+  world: "world"
+  x: 0.5
+  y: 64.0
+  z: 0.5
+  yaw: 0.0
+  pitch: 0.0
