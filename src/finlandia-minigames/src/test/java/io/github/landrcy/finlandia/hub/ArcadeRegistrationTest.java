@@ -34,5 +34,12 @@ class ArcadeRegistrationTest {
         long distinctTags = RealMapSpec.ALL.stream().map(RealMapSpec::playerTag).distinct().count();
         assertEquals(4, distinctDims);
         assertEquals(4, distinctTags);
+
+        for (RealMapSpec spec : RealMapSpec.ALL) {
+            assertTrue(spec.minForcedChunkX() <= spec.maxForcedChunkX(), spec.id() + " invalid forced chunk X range");
+            assertTrue(spec.minForcedChunkZ() <= spec.maxForcedChunkZ(), spec.id() + " invalid forced chunk Z range");
+        }
+        assertTrue(RealMapSpec.ARBALIST.hasMapsData());
+        assertTrue(RealMapSpec.ISLAND_FALL.hasMapsData());
     }
 }

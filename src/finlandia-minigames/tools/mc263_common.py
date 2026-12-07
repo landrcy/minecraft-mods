@@ -702,16 +702,13 @@ def scope_selectors_in_command(line: str, player_tag: str, box_str: str) -> str:
                     out.append(f"@{sel}[{args}]")
             elif sel == "e":
                 if args is None:
-                    out.append(f"@e[{box_str}]")
+                    out.append("@e[distance=0..]")
                 else:
                     has_local = bool(re.search(r"(^|,)\s*(distance|dx|dy|dz)\s*=", args))
-                    has_xyz = bool(re.search(r"(^|,)\s*[xyz]\s*=", args))
                     if has_local:
                         out.append(f"@e[{args}]")
-                    elif has_xyz:
-                        out.append(f"@e[{args},distance=..8000]")
                     else:
-                        out.append(f"@e[{box_str},{args}]" if args.strip() else f"@e[{box_str}]")
+                        out.append(f"@e[distance=0..,{args}]" if args.strip() else "@e[distance=0..]")
             i = j
             continue
         out.append(ch)

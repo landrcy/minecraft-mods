@@ -58,6 +58,14 @@ public class Mc263Tool {
             case "dfu-batch" -> dfuBatch(args[1], Integer.parseInt(args[2]), Path.of(args[3]), Path.of(args[4]));
             case "upgrade-structures" -> upgradeStructures(Path.of(args[1]), Path.of(args[2]), Integer.parseInt(args[3]), args.length > 4 ? Path.of(args[4]) : null);
             case "dump-structures-be" -> dumpStructuresBe(Path.of(args[1]), Path.of(args[2]));
+            case "remap-maps" -> remapMaps(
+                    Path.of(args[1]),
+                    Path.of(args[2]),
+                    Path.of(args[3]),
+                    Path.of(args[4]),
+                    Integer.parseInt(args[5]),
+                    args.length > 6 ? Path.of(args[6]) : null
+            );
             default -> throw new IllegalArgumentException("Unknown command: " + args[0]);
         }
     }
@@ -375,5 +383,116 @@ public class Mc263Tool {
         if (s.startsWith("minecraft:")) s = s.substring("minecraft:".length());
         else if (s.contains(":")) return s.toLowerCase().replace(' ', '_');
         return namespace + ":" + s.toLowerCase().replace(' ', '_');
+    }
+
+    private static void remapMaps(
+            Path entitiesDir,
+            Path regionDir,
+            Path srcMapsDir,
+            Path dstMapsDir,
+            int offset,
+            Path structuresDir
+    ) throws IOException {
+        java.util.Set<Integer> referencedIds = new java.util.TreeSet<>();
+        int entityRefs = remapMapsInMcaDir(entitiesDir, "entities", offset, referencedIds);
+        int regionRefs = remapMapsInMcaDir(regionDir, "chunk", offset, referencedIds);
+        int structRefs = 0;
+        if (structuresDir != null && Files.isDirectory(structuresDir)) {
+            List<Path> nbtFiles = new ArrayList<>();
+            try (var stream = Files.walk(structuresDir)) {
+                stream.filter(p -> p.toString().endsWith(".nbt")).sorted().forEach(nbtFiles::add);
+            }
+            for (Path p : nbtFiles) {
+                CompoundTag root = NbtIo.readCompressed(p, NbtAccounter.unlimitedHeap());
+                int c = remapMapIdsInTag(root, offset, referencedIds);
+                if (c > 0) {
+                    NbtIo.writeCompressed(root, p);
+                    structRefs += c;
+                }
+            }
+        }
+
+        int copied = 0;
+        if (Files.isDirectory(srcMapsDir) && !referencedIds.isEmpty()) {
+            Files.createDirectories(dstMapsDir);
+            for (int origId : referencedIds) {
+                Path srcDat = srcMapsDir.resolve(origId + ".dat");
+                if (Files.exists(srcDat)) {
+                    Path dstDat = dstMapsDir.resolve((origId + offset) + ".dat");
+                    Files.copy(srcDat, dstDat, StandardCopyOption.REPLACE_EXISTING);
+                    copied++;
+                }
+            }
+        }
+        System.out.println("remap-maps(offset=" + offset + "): remapped entityRefs=" + entityRefs
+                + ", regionRefs=" + regionRefs + ", structRefs=" + structRefs
+                + ", uniqueMapIds=" + referencedIds.size() + ", copiedDat=" + copied);
+    }
+
+    private static int remapMapsInMcaDir(Path dir, String storageType, int offset, java.util.Set<Integer> referencedIds) throws IOException {
+        if (dir == null || !Files.isDirectory(dir)) {
+            return 0;
+        }
+        List<Path> files = Files.list(dir)
+                .filter(p -> MCA_NAME.matcher(p.getFileName().toString()).matches())
+                .sorted(Comparator.comparing(p -> p.getFileName().toString()))
+                .toList();
+        RegionStorageInfo info = new RegionStorageInfo("remap-maps", Level.OVERWORLD, storageType);
+        int totalRefs = 0;
+        for (Path mca : files) {
+            Matcher m = MCA_NAME.matcher(mca.getFileName().toString());
+            m.matches();
+            int rx = Integer.parseInt(m.group(1));
+            int rz = Integer.parseInt(m.group(2));
+            try (RegionFile rf = new RegionFile(info, mca, dir, false)) {
+                for (int lx = 0; lx < 32; lx++) {
+                    for (int lz = 0; lz < 32; lz++) {
+                        ChunkPos cp = new ChunkPos(rx * 32 + lx, rz * 32 + lz);
+                        if (!rf.hasChunk(cp)) continue;
+                        CompoundTag chunk;
+                        try (DataInputStream in = rf.getChunkDataInputStream(cp)) {
+                            if (in == null) continue;
+                            chunk = NbtIo.read(in);
+                        }
+                        int refs = remapMapIdsInTag(chunk, offset, referencedIds);
+                        if (refs > 0) {
+                            totalRefs += refs;
+                            try (DataOutputStream out = rf.getChunkDataOutputStream(cp)) {
+                                NbtIo.write(chunk, out);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return totalRefs;
+    }
+
+    private static int remapMapIdsInTag(Tag tag, int offset, java.util.Set<Integer> referencedIds) {
+        int count = 0;
+        if (tag instanceof CompoundTag ct) {
+            if (ct.contains("minecraft:map_id")) {
+                int oldId = ct.getIntOr("minecraft:map_id", -1);
+                if (oldId >= 0) {
+                    referencedIds.add(oldId);
+                    ct.putInt("minecraft:map_id", oldId + offset);
+                    count++;
+                }
+            }
+            for (String key : new ArrayList<>(ct.keySet())) {
+                Tag child = ct.get(key);
+                if (child instanceof CompoundTag || child instanceof ListTag) {
+                    count += remapMapIdsInTag(child, offset, referencedIds);
+                }
+            }
+        } else if (tag instanceof ListTag lt) {
+            for (int i = 0; i < lt.size(); i++) {
+                Tag child = lt.get(i);
+                if (child instanceof CompoundTag || child instanceof ListTag) {
+                    count += remapMapIdsInTag(child, offset, referencedIds);
+                }
+            }
+        }
+        return count;
     }
 }

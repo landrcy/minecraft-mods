@@ -93,12 +93,14 @@ public final class FinlandiaCommands {
             return Command.SINGLE_SUCCESS;
         }));
 
-        // /leave -> leave current minigame or real map cleanly
-        dispatcher.register(Commands.literal("leave").executes(ctx -> {
+        // /leave and /exit -> leave current minigame or real map cleanly
+        Command<CommandSourceStack> leaveCmd = ctx -> {
             ServerPlayer player = ctx.getSource().getPlayerOrException();
             arcade.leaveCurrentGame(player, ctx.getSource().getServer(), false);
             return Command.SINGLE_SUCCESS;
-        }));
+        };
+        dispatcher.register(Commands.literal("leave").executes(leaveCmd));
+        dispatcher.register(Commands.literal("exit").executes(leaveCmd));
 
         // /ready -> toggle Ready-Up state in the Bed Wars lobby (2/3 rounded up to start)
         dispatcher.register(Commands.literal("ready").executes(ctx -> {

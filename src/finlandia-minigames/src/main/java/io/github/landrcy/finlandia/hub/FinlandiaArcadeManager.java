@@ -322,6 +322,14 @@ public final class FinlandiaArcadeManager {
         return true;
     }
 
+    public void onAfterRespawn(ServerPlayer oldPlayer, ServerPlayer newPlayer, boolean alive, MinecraftServer server) {
+        FinlandiaGame game = resolveGameFor(newPlayer.getUUID());
+        if (game != null) {
+            game.onAfterRespawn(oldPlayer, newPlayer, alive, server);
+        }
+        syncHudToAll(server);
+    }
+
     public void onLivingDeath(LivingEntity entity, DamageSource source, MinecraftServer server) {
         for (FinlandiaGame game : games.values()) {
             if (game.isActive()) {

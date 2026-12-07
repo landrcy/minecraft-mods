@@ -26,8 +26,8 @@ DIM_CHECK = {
     "predicate": {"dimension": DIM},
 }
 
-# Bounding box covering both scratch blocks (0,0,0) and the full lobby/arena (950..1060, -64..150, 960..1060)
-MW_BOX = "x=-32,y=-100,z=-32,dx=1200,dy=320,dz=1200"
+# World-limited selector option (sets worldLimited=true without overriding x/y/z sort origin or excluding y=-1000!)
+MW_BOX = "distance=0.."
 
 
 def scope_selectors_in_command(line: str) -> str:

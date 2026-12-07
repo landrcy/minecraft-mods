@@ -4,11 +4,14 @@ import io.github.landrcy.finlandia.FinlandiaMod;
 import io.github.landrcy.finlandia.core.PlayerStateStore;
 import io.github.landrcy.finlandia.core.SoundHelper;
 import io.github.landrcy.finlandia.games.FinlandiaGame;
+import io.github.landrcy.finlandia.hub.HubItems;
 import io.github.landrcy.finlandia.network.ServerHudSyncPayload;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -17,7 +20,10 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.storage.LevelData;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -31,14 +37,19 @@ import java.util.UUID;
  * running natively inside its own isolated custom dimension ({@link RealMapSpec#dimension()}).
  *
  * <p>All gameplay mechanics, command blocks, shops, datapacks, structures, and custom items
- * run 100% natively inside the imported real map. When zero players are in the dimension,
- * its tick function pauses completely so it has zero impact on Hub or Bed Wars.</p>
+ * run 100% natively inside the imported real map. Sets per-dimension respawn config + after-respawn
+ * safeguard so dying inside a real map never dumps the player back into the Overworld, and keeps
+ * the {@code ★ Game Selector} Nether Star available in lobbies alongside {@code /lobby}, {@code /hub},
+ * {@code /menu}, and {@code /leave}.</p>
  */
 public final class RealMapGame implements FinlandiaGame {
+
+    private static final int[] LOBBY_STAR_SLOT_ORDER = {8, 6, 5, 3, 2, 1, 7, 4, 0};
 
     private final RealMapSpec spec;
     private final PlayerStateStore sharedStates;
     private final Set<UUID> participants = new LinkedHashSet<>();
+    private long tickCounter = 0L;
 
     public RealMapGame(RealMapSpec spec, PlayerStateStore sharedStates) {
         this.spec = spec;
@@ -98,6 +109,8 @@ public final class RealMapGame implements FinlandiaGame {
         player.addTag(spec.playerTag());
 
         Vec3 sp = spec.spawnPos();
+        // Force respawn inside THIS map's dimension so dying never sends the player to the Overworld!
+        applyMapRespawnPoint(player);
         player.teleportTo(targetLevel, sp.x, sp.y, sp.z, Set.of(), spec.spawnYaw(), spec.spawnPitch(), true);
 
         // Run the real map's own join function if present (e.g. mw:event/player_joined, general:join_game, island_fall:intro)
@@ -111,16 +124,66 @@ public final class RealMapGame implements FinlandiaGame {
             });
         }
 
+        // Keep ★ Game Selector Nether Star in an empty hotbar slot so players can switch games anytime!
+        ensureLobbyMenuStarIfSafe(player);
+
         SoundHelper.play(player, SoundEvents.ENDERMAN_TELEPORT, 0.85f, 1.15f);
         player.sendSystemMessage(Component.literal("Warped to authentic map ")
                 .withStyle(ChatFormatting.GRAY)
                 .append(Component.literal(spec.displayName()).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD))
-                .append(Component.literal(" (" + spec.authorBadge() + ")! Use ").withStyle(ChatFormatting.GRAY))
-                .append(Component.literal("/hub").withStyle(ChatFormatting.AQUA))
-                .append(Component.literal(" or ").withStyle(ChatFormatting.GRAY))
-                .append(Component.literal("/menu").withStyle(ChatFormatting.AQUA))
-                .append(Component.literal(" anytime to return.").withStyle(ChatFormatting.GRAY)));
+                .append(Component.literal(" (" + spec.authorBadge() + ")!").withStyle(ChatFormatting.GRAY)));
+        player.sendSystemMessage(Component.literal("Exit anytime: ")
+                .withStyle(ChatFormatting.GRAY)
+                .append(Component.literal("[★ Game Menu]")
+                        .withStyle(s -> s.withColor(ChatFormatting.GOLD).withBold(true)
+                                .withClickEvent(new ClickEvent.RunCommand("/menu"))
+                                .withHoverEvent(new HoverEvent.ShowText(Component.literal("Click to open ★ Game Selector (/menu)")))))
+                .append(Component.literal("  "))
+                .append(Component.literal("[⌂ Return to Lobby]")
+                        .withStyle(s -> s.withColor(ChatFormatting.AQUA).withBold(true)
+                                .withClickEvent(new ClickEvent.RunCommand("/lobby"))
+                                .withHoverEvent(new HoverEvent.ShowText(Component.literal("Click to warp back to • finlandia • Hub (/lobby)")))))
+                .append(Component.literal(" (or right-click your ★ Star)").withStyle(ChatFormatting.DARK_GRAY)));
         return true;
+    }
+
+    private void applyMapRespawnPoint(ServerPlayer player) {
+        Vec3 sp = spec.spawnPos();
+        ServerPlayer.RespawnConfig respawnConfig = new ServerPlayer.RespawnConfig(
+                LevelData.RespawnData.of(spec.dimension(), BlockPos.containing(sp), spec.spawnYaw(), spec.spawnPitch()),
+                true
+        );
+        player.setRespawnPosition(respawnConfig, false);
+    }
+
+    /**
+     * Places the {@code ★ Game Selector} Nether Star in an open hotbar slot without overwriting
+     * any real-map items, skipping active dungeon runs in Arbalist (where full-inventory checks run).
+     */
+    private void ensureLobbyMenuStarIfSafe(ServerPlayer player) {
+        if (!player.isAlive()) {
+            return;
+        }
+        // Only auto-place while in Adventure lobby (not during Survival combat or Arbalist active dungeon runs)
+        if (player.gameMode.getGameModeForPlayer() != GameType.ADVENTURE) {
+            return;
+        }
+        if ("arbalist".equals(spec.id()) && player.entityTags().contains("playing")) {
+            return;
+        }
+        Inventory inv = player.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            if (HubItems.ID_GAME_MENU.equals(HubItems.getItemId(inv.getItem(i)))) {
+                return;
+            }
+        }
+        for (int slot : LOBBY_STAR_SLOT_ORDER) {
+            if (inv.getItem(slot).isEmpty()) {
+                inv.setItem(slot, HubItems.createGameMenuStar());
+                player.containerMenu.broadcastChanges();
+                return;
+            }
+        }
     }
 
     @Override
@@ -135,6 +198,9 @@ public final class RealMapGame implements FinlandiaGame {
         resetAttribute(player, net.minecraft.world.entity.ai.attributes.Attributes.GRAVITY, 0.08);
         resetAttribute(player, net.minecraft.world.entity.ai.attributes.Attributes.JUMP_STRENGTH, 0.42);
         resetAttribute(player, net.minecraft.world.entity.ai.attributes.Attributes.SCALE, 1.0);
+        resetAttribute(player, net.minecraft.world.entity.ai.attributes.Attributes.ENTITY_INTERACTION_RANGE, 3.0);
+        resetAttribute(player, net.minecraft.world.entity.ai.attributes.Attributes.KNOCKBACK_RESISTANCE, 0.0);
+        resetAttribute(player, net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_SPEED, 4.0);
         sharedStates.restore(player, server);
         if (!silent) {
             player.sendSystemMessage(Component.literal("Left " + spec.displayName() + ".")
@@ -155,6 +221,30 @@ public final class RealMapGame implements FinlandiaGame {
     }
 
     @Override
+    public void onAfterRespawn(ServerPlayer oldPlayer, ServerPlayer newPlayer, boolean alive, MinecraftServer server) {
+        if (alive || !participants.contains(newPlayer.getUUID())) {
+            return;
+        }
+        ServerLevel targetLevel = server.getLevel(spec.dimension());
+        if (targetLevel == null) {
+            return;
+        }
+        // Keep player inside this map's dimension and tagged for its datapacks/command blocks!
+        // Preserve in-dimension team spawnpoints (e.g., Beaconators Strikers/Defenders pads),
+        // while guaranteeing players never fall back to the Overworld.
+        newPlayer.addTag(spec.playerTag());
+        ServerPlayer.RespawnConfig currentRespawn = newPlayer.getRespawnConfig();
+        if (currentRespawn == null || !spec.dimension().equals(currentRespawn.respawnData().dimension())) {
+            applyMapRespawnPoint(newPlayer);
+        }
+        if (newPlayer.level() != targetLevel) {
+            Vec3 sp = spec.spawnPos();
+            newPlayer.teleportTo(targetLevel, sp.x, sp.y, sp.z, Set.of(), spec.spawnYaw(), spec.spawnPitch(), true);
+        }
+        ensureLobbyMenuStarIfSafe(newPlayer);
+    }
+
+    @Override
     public boolean startFromLobby(ServerPlayer starter, MinecraftServer server) {
         starter.sendSystemMessage(Component.literal("Use the in-map lobby buttons/NPCs inside "
                 + spec.displayName() + " to start the match!").withStyle(ChatFormatting.YELLOW));
@@ -169,6 +259,7 @@ public final class RealMapGame implements FinlandiaGame {
 
     @Override
     public void tick(MinecraftServer server) {
+        tickCounter++;
         if (participants.isEmpty()) {
             return;
         }
@@ -178,17 +269,25 @@ public final class RealMapGame implements FinlandiaGame {
             return;
         }
 
-        // Remove disconnected players or players who manually left the dimension
+        // Remove disconnected players or living players who manually teleported out of this dimension
+        boolean checkLobbyStar = (tickCounter % 20L) == 0L;
         participants.removeIf(uuid -> {
             ServerPlayer sp = server.getPlayerList().getPlayer(uuid);
             if (sp == null) {
                 return true;
+            }
+            // Never kick a dead player waiting on the death screen before AFTER_RESPAWN fires!
+            if (!sp.isAlive()) {
+                return false;
             }
             if (sp.level() != level) {
                 sp.removeTag(spec.playerTag());
                 return true;
             }
             sp.addTag(spec.playerTag());
+            if (checkLobbyStar) {
+                ensureLobbyMenuStarIfSafe(sp);
+            }
             return false;
         });
 
@@ -242,16 +341,15 @@ public final class RealMapGame implements FinlandiaGame {
                 totalOnline,
                 spec.displayName(),
                 spec.authorBadge(),
-                "Use /hub or /menu to leave",
+                "/lobby or /menu to exit",
                 0,
                 0,
                 0,
                 0,
                 List.of(),
                 List.of(
-                        "Map: " + spec.displayName(),
-                        "In Map: " + participants.size() + " player" + (participants.size() == 1 ? "" : "s"),
-                        "Type: Authentic Map (26.3)"
+                        "§7In Map: §f" + participants.size() + " player" + (participants.size() == 1 ? "" : "s"),
+                        "§e/lobby §7or §6★ Star §7to switch"
                 )
         );
     }

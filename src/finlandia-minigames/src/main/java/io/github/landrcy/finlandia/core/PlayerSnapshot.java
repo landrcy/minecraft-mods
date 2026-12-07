@@ -35,6 +35,7 @@ public final class PlayerSnapshot {
     private final float experienceProgress;
     private final List<ItemStack> inventoryItems;
     private final List<MobEffectInstance> effects;
+    private final ServerPlayer.RespawnConfig respawnConfig;
 
     private PlayerSnapshot(
             ResourceKey<Level> dimension,
@@ -52,7 +53,8 @@ public final class PlayerSnapshot {
             int experienceLevel,
             float experienceProgress,
             List<ItemStack> inventoryItems,
-            List<MobEffectInstance> effects
+            List<MobEffectInstance> effects,
+            ServerPlayer.RespawnConfig respawnConfig
     ) {
         this.dimension = dimension;
         this.x = x;
@@ -70,6 +72,7 @@ public final class PlayerSnapshot {
         this.experienceProgress = experienceProgress;
         this.inventoryItems = inventoryItems;
         this.effects = effects;
+        this.respawnConfig = respawnConfig;
     }
 
     public static PlayerSnapshot capture(ServerPlayer player) {
@@ -100,7 +103,8 @@ public final class PlayerSnapshot {
                 player.experienceLevel,
                 player.experienceProgress,
                 items,
-                activeEffects
+                activeEffects,
+                player.getRespawnConfig()
         );
     }
 
@@ -126,6 +130,7 @@ public final class PlayerSnapshot {
         for (MobEffectInstance effect : effects) {
             player.addEffect(new MobEffectInstance(effect));
         }
+        player.setRespawnPosition(respawnConfig, false);
 
         ServerLevel targetLevel = server.getLevel(dimension);
         if (targetLevel == null) {

@@ -525,6 +525,25 @@ def upgrade_mca_command_blocks():
     if (ov / "entities").exists():
         shutil.copytree(ov / "entities", DST_MAP / "entities")
 
+    # Remap all Island Fall map artworks by +1000 so they never collide with Arbalist (0..56)!
+    subprocess.run(
+        [
+            mc.JAVA_BIN,
+            "-Xmx2G",
+            "-cp",
+            f"/home/antigravity/realms-imports:{cp}",
+            "Mc263Tool",
+            "remap-maps",
+            str(DST_MAP / "entities"),
+            str(DST_MAP / "region"),
+            str(SRC_UPG / "data" / "minecraft" / "maps"),
+            str(DST_MAP / "maps"),
+            "1000",
+            str(DST_DP_IF / "structure"),
+        ],
+        check=True,
+    )
+
 
 def emit_scoreboard_seed():
     raw_sb = AUDIT_SB.read_text(encoding="utf-8")

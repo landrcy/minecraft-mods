@@ -14,6 +14,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.storage.RegionFile;
 import net.minecraft.world.level.chunk.storage.RegionStorageInfo;
+import net.minecraft.world.level.saveddata.maps.MapId;
+import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
 import net.minecraft.world.level.storage.LevelStorageSource;
 
 import java.io.DataInputStream;
@@ -150,6 +152,42 @@ public final class RealMapVerifier {
             }
             FinlandiaMod.LOGGER.info("[VERIFY] {} command blocks checked: {}, failed: {}",
                     spec.displayName(), mapChecked, mapFailed);
+        }
+
+        // 3. Verify custom map artwork files decode cleanly in MC 26.3 (Arbalist 0..56 + Island Fall 1000..1305)
+        int[] sampleMapIds = {0, 34, 1000, 1001, 1305};
+        int mapsLoaded = 0;
+        for (int mapId : sampleMapIds) {
+            MapItemSavedData data = server.overworld().getMapData(new MapId(mapId));
+            int nonZeroPixels = 0;
+            if (data != null && data.colors != null) {
+                for (byte c : data.colors) {
+                    if (c != 0) {
+                        nonZeroPixels++;
+                    }
+                }
+            }
+            if (data == null || nonZeroPixels == 0) {
+                FinlandiaMod.LOGGER.error("[VERIFY-FAIL] MapId {} failed to load or is blank (data={}, nonZeroPixels={})",
+                        mapId, data != null, nonZeroPixels);
+                totalFailed++;
+            } else {
+                mapsLoaded++;
+            }
+        }
+        FinlandiaMod.LOGGER.info("[VERIFY] Custom map artworks decoded cleanly: {}/{} samples non-blank.",
+                mapsLoaded, sampleMapIds.length);
+
+        // 4. Verify NothingBlock lets full skylight pass straight through into Bed Wars
+        var nothingState = io.github.landrcy.finlandia.block.FinlandiaBlocks.NOTHING_BLOCK.defaultBlockState();
+        boolean skyPass = nothingState.propagatesSkylightDown();
+        int lightDampening = nothingState.getLightDampening();
+        if (!skyPass || lightDampening != 0) {
+            FinlandiaMod.LOGGER.error("[VERIFY-FAIL] NothingBlock blocks skylight! propagatesSkylightDown={}, lightDampening={}",
+                    skyPass, lightDampening);
+            totalFailed++;
+        } else {
+            FinlandiaMod.LOGGER.info("[VERIFY] NothingBlock skylight check passed: propagatesSkylightDown=true, lightDampening=0.");
         }
 
         FinlandiaMod.LOGGER.info("========== FINLANDIA REAL-MAP 26.3 VERIFICATION END: checked={}, failed={} ==========",

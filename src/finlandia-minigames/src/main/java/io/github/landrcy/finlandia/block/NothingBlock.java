@@ -49,6 +49,22 @@ public final class NothingBlock extends Block {
     }
 
     @Override
+    protected boolean propagatesSkylightDown(BlockState state) {
+        // Critical: lets full daylight pass straight through the Nothing Block ceiling & walls into Bed Wars!
+        return true;
+    }
+
+    @Override
+    protected float getShadeBrightness(BlockState state, BlockGetter level, BlockPos pos) {
+        return 1.0f;
+    }
+
+    @Override
+    protected VoxelShape getVisualShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+        return Shapes.empty();
+    }
+
+    @Override
     protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         return TOUCH_COLLISION_SHAPE;
     }

@@ -380,6 +380,47 @@ def upgrade_nbt_paths_arbalist(line: str) -> str:
     s = re.sub(r'Inventory\[\{Slot:103b\}\]', 'equipment.head', s)
     s = re.sub(r'Inventory\[\{Slot:-106b\}\]', 'equipment.offhand', s)
 
+    # 2b. Player armor/offhand slot predicates inside `nbt={Inventory:[{Slot:-106b,...}]}` & `data entity @s {Inventory:[...]}`!
+    s = s.replace('Inventory:[{Slot:100b},{Slot:101b},{Slot:102b}]', 'equipment:{feet:{},legs:{},chest:{}}')
+    s = s.replace('Inventory:[{Slot:-106b}]', 'equipment:{offhand:{}}')
+    s = re.sub(r'Inventory:\[\{Slot:-106b,([^]]+)\}\]', r'equipment:{offhand:{\1}}', s)
+    s = re.sub(r'Inventory:\[\{Slot:103b,([^]]+)\}\]', r'equipment:{head:{\1}}', s)
+    s = re.sub(r'Inventory:\[\{Slot:102b,([^]]+)\}\]', r'equipment:{chest:{\1}}', s)
+    s = re.sub(r'Inventory:\[\{Slot:101b,([^]]+)\}\]', r'equipment:{legs:{\1}}', s)
+    s = re.sub(r'Inventory:\[\{Slot:100b,([^]]+)\}\]', r'equipment:{feet:{\1}}', s)
+
+    # 2c. Item stack `.Count` -> `.count`, `Count:<N>b` -> `count:<N>` (and `store result ... .count byte 1` -> `int 1`) in MC 26.3!
+    s = re.sub(r'\.Count\s+byte\s+1\b', '.count int 1', s)
+    s = re.sub(r'\.Count\b', '.count', s)
+    s = re.sub(r'\bCount:(\d+)b\b', r'count:\1', s)
+
+    # 2d. Specific legacy NBT commands in get_colored_leggings and witch/throw_potion
+    if 'minecraft:shulker_box{Items:[{Slot:0b,id:"minecraft:leather_leggings"' in s and 'tag:{' in s:
+        s = (
+            'setblock 0 2 0 minecraft:shulker_box{Items:[{Slot:0b,id:"minecraft:leather_leggings",count:1,'
+            'components:{"minecraft:unbreakable":{},"minecraft:custom_data":{armor_piece:1b},'
+            '"minecraft:attribute_modifiers":[{id:"minecraft:armor_zero",type:"minecraft:armor",amount:0.0d,operation:"add_value"},'
+            '{id:"minecraft:kb_zero",type:"minecraft:knockback_resistance",amount:0.0d,operation:"add_value"}],'
+            '"minecraft:custom_name":[{text:"Leggings",italic:0b,color:"yellow"}],'
+            '"minecraft:dyed_color":0,"minecraft:tooltip_display":{hidden_components:["minecraft:attribute_modifiers","minecraft:unbreakable","minecraft:dyed_color"]}}}]} destroy'
+        )
+    if 'id:"minecraft:lingering_potion",tag:{' in s:
+        s = s.replace(
+            '{Item:{count:1,id:"minecraft:lingering_potion",tag:{Potion:"harming"}}',
+            '{Item:{count:1,id:"minecraft:lingering_potion",components:{"minecraft:potion_contents":{potion:"minecraft:harming"}}}',
+        )
+        s = s.replace(
+            '{Item:{count:1,id:"minecraft:lingering_potion",tag:{Potion:"slowness"}}',
+            '{Item:{count:1,id:"minecraft:lingering_potion",components:{"minecraft:potion_contents":{potion:"minecraft:slowness"}}}',
+        )
+        if 'CustomPotionColor:4473924' in s:
+            s = (
+                'execute if score $rand random matches 4 run summon minecraft:splash_potion ~ ~1.75 ~ '
+                '{Item:{count:1,id:"minecraft:lingering_potion",components:{"minecraft:potion_contents":'
+                '{custom_color:4473924,custom_effects:[{id:"minecraft:wither",amplifier:1b,duration:30}]}}},'
+                'Motion:[0.0d,0.2d,0.0d],Tags:["potion","needs_motion"]}'
+            )
+
     # 3. ActiveEffects[{Id:N}].Amplifier/Duration -> active_effects[{id:"minecraft:..."}].amplifier/duration
     def repl_ae_path(m):
         eid = int(m.group(1))
@@ -438,6 +479,7 @@ def upgrade_nbt_paths_arbalist(line: str) -> str:
     # 8. Legacy `nbt={...}` snippets & shulker box Count:1b -> count:1
     s = mc.upgrade_legacy_nbt_snippet(s)
     s = re.sub(r'(shulker_box\{Items:\[\{[^}]*)\bCount:(\d+)b?', r'\1count:\2', s)
+    s = s.replace(',HandItems:[]', '').replace('HandItems:[],', '')
 
     # 9. `loot ... mine <x y z> (air|stone){drop_contents:true}` -> `minecraft:\1[minecraft:custom_data={drop_contents:1b}]`
     s = re.sub(
@@ -505,7 +547,7 @@ def port_all_mcfunctions(adv_rewards: set[str]):
                         "snbt": f'{{id:"{mc.fix_item_id(m_ir.group(1))}",Count:1b,tag:{nbt}}}',
                     })
             # Find give <sel> <item>{...}
-            m_g = re.search(r'(?:^|\brun\s+)give\s+\S+\s+([a-z0-9_:-]+)\{', s_dim)
+            m_g = re.search(r'(?:^\s*|\brun\s+)give\s+\S+\s+([a-z0-9_:-]+)\{', s_dim)
             if m_g:
                 b0 = m_g.end() - 1
                 b1 = mc.find_balanced(s_dim, b0, "{", "}")
@@ -516,7 +558,7 @@ def port_all_mcfunctions(adv_rewards: set[str]):
                         "snbt": f'{{id:"{mc.fix_item_id(m_g.group(1))}",Count:1b,tag:{nbt}}}',
                     })
             # Find summon <entity> <x y z> {...}
-            m_sum = re.search(r'(?:^|\brun\s+)summon\s+([a-z0-9_:-]+)\s+\S+\s+\S+\s+\S+\s+\{', s_dim)
+            m_sum = re.search(r'(?:^\s*|\brun\s+)summon\s+([a-z0-9_:-]+)\s+\S+\s+\S+\s+\S+\s+\{', s_dim)
             if m_sum:
                 b0 = m_sum.end() - 1
                 b1 = mc.find_balanced(s_dim, b0, "{", "}")
@@ -534,7 +576,7 @@ def port_all_mcfunctions(adv_rewards: set[str]):
                             "snbt": f'{{id:"{ent_id}",{inner}}}' if inner else f'{{id:"{ent_id}"}}',
                         })
             # Find data merge entity <sel> {...} with legacy entity fields
-            m_dm = re.search(r'(?:^|\brun\s+)data\s+merge\s+entity\s+(\S+)\s+\{', s_dim)
+            m_dm = re.search(r'(?:^\s*|\brun\s+)data\s+merge\s+entity\s+(\S+)\s+\{', s_dim)
             if m_dm:
                 b0 = m_dm.end() - 1
                 b1 = mc.find_balanced(s_dim, b0, "{", "}")
@@ -615,7 +657,7 @@ def port_all_mcfunctions(adv_rewards: set[str]):
             # Apply item DFU (give)
             g_key = f"give:{rel}:{li}"
             if g_key in item_dfu:
-                m_g = re.search(r'(?:^|\brun\s+)give\s+\S+\s+([a-z0-9_:-]+)\{', line)
+                m_g = re.search(r'(?:^\s*|\brun\s+)give\s+\S+\s+([a-z0-9_:-]+)\{', line)
                 if m_g:
                     b0 = m_g.end() - 1
                     b1 = mc.find_balanced(line, b0, "{", "}")
@@ -626,7 +668,7 @@ def port_all_mcfunctions(adv_rewards: set[str]):
             # Apply entity DFU (summon)
             sum_key = f"sum:{rel}:{li}"
             if sum_key in entity_dfu:
-                m_sum = re.search(r'(?:^|\brun\s+)summon\s+([a-z0-9_:-]+)\s+\S+\s+\S+\s+\S+\s+\{', line)
+                m_sum = re.search(r'(?:^\s*|\brun\s+)summon\s+([a-z0-9_:-]+)\s+\S+\s+\S+\s+\S+\s+\{', line)
                 if m_sum:
                     b0 = m_sum.end() - 1
                     b1 = mc.find_balanced(line, b0, "{", "}")
@@ -636,7 +678,7 @@ def port_all_mcfunctions(adv_rewards: set[str]):
             # Apply entity DFU (data merge entity)
             dm_key = f"dm:{rel}:{li}"
             if dm_key in entity_dfu:
-                m_dm = re.search(r'(?:^|\brun\s+)data\s+merge\s+entity\s+(\S+)\s+\{', line)
+                m_dm = re.search(r'(?:^\s*|\brun\s+)data\s+merge\s+entity\s+(\S+)\s+\{', line)
                 if m_dm:
                     b0 = m_dm.end() - 1
                     b1 = mc.find_balanced(line, b0, "{", "}")

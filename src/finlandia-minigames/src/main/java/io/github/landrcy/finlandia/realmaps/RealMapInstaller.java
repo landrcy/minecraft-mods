@@ -38,7 +38,7 @@ import java.util.stream.Stream;
  */
 public final class RealMapInstaller {
 
-    private static final String MARKER_FILE = ".finlandia_realmap_v3_installed";
+    private static final String MARKER_FILE = ".finlandia_realmap_v302_installed";
     private static final String BUNDLE_ROOT = "finlandia-maps";
     private static volatile LevelStorageSource.LevelStorageAccess lastStorageSource;
 
@@ -82,7 +82,7 @@ public final class RealMapInstaller {
                 if (spec.hasMapsData()) {
                     Path mapsSrc = bundleDir.resolve("maps");
                     Path mapsDst = worldRoot.resolve("data").resolve("minecraft").resolve("maps");
-                    copied += copyDirectoryIfMissing(mapsSrc, mapsDst);
+                    copied += copyDirectoryIfExists(mapsSrc, mapsDst);
                 }
 
                 if (spec.hasCommandStorage()) {
@@ -107,7 +107,7 @@ public final class RealMapInstaller {
                 }
 
                 Files.createDirectories(dimPath);
-                Files.writeString(marker, "v3.0.0\n", StandardCharsets.UTF_8);
+                Files.writeString(marker, "v3.0.2\n", StandardCharsets.UTF_8);
                 FinlandiaMod.LOGGER.info("Installed authentic MC 26.3 map '{}' into {} ({} files).",
                         spec.displayName(), spec.dimension().identifier(), copied);
             } catch (IOException ex) {
@@ -118,8 +118,9 @@ public final class RealMapInstaller {
 
     /**
      * Called on {@code ServerLifecycleEvents.SERVER_STARTED}:
-     * ensures command blocks work cleanly, seeds scoreboard objectives/teams/constants for each
-     * imported map, and initializes Makers Wars II inside {@code finlandia:makers_wars}.
+     * ensures command blocks work cleanly, force-loads each custom dimension's critical
+     * machinery chunks (RNG chests, scratch signs, command block rooms), seeds scoreboard
+     * objectives/teams/constants, and initializes Makers Wars II.
      */
     public static void seedScoreboardsAndInit(MinecraftServer server) {
         // Ensure command blocks are active and quiet for real maps
@@ -128,6 +129,23 @@ public final class RealMapInstaller {
         rules.set(GameRules.COMMAND_BLOCK_OUTPUT, false, server);
         rules.set(GameRules.SEND_COMMAND_FEEDBACK, false, server);
         rules.set(GameRules.SHOW_ADVANCEMENT_MESSAGES, false, server);
+
+        // Force-load each real map's critical machinery chunks (since custom dimensions have no vanilla spawn chunks!)
+        for (RealMapSpec spec : RealMapSpec.ALL) {
+            ServerLevel dimLevel = server.getLevel(spec.dimension());
+            if (dimLevel == null) {
+                continue;
+            }
+            int forcedCount = 0;
+            for (int cx = spec.minForcedChunkX(); cx <= spec.maxForcedChunkX(); cx++) {
+                for (int cz = spec.minForcedChunkZ(); cz <= spec.maxForcedChunkZ(); cz++) {
+                    dimLevel.setChunkForced(cx, cz, true);
+                    forcedCount++;
+                }
+            }
+            FinlandiaMod.LOGGER.info("Force-loaded {} machinery chunk(s) in {} for '{}'.",
+                    forcedCount, spec.dimension().identifier(), spec.displayName());
+        }
 
         Optional<ModContainer> containerOpt = FabricLoader.getInstance().getModContainer(FinlandiaMod.MOD_ID);
         if (containerOpt.isPresent()) {

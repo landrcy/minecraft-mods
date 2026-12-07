@@ -9,6 +9,7 @@ import io.github.landrcy.finlandia.realmaps.RealMapVerifier;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
@@ -27,7 +28,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Common/Server entrypoint for • finlandia • Minigames v3.0.1 (Minecraft 26.3 Fabric).
+ * Common/Server entrypoint for • finlandia • Minigames v3.0.2 (Minecraft 26.3 Fabric).
  */
 public final class FinlandiaMod implements ModInitializer {
 
@@ -41,7 +42,7 @@ public final class FinlandiaMod implements ModInitializer {
         return FabricLoader.getInstance()
                 .getModContainer(MOD_ID)
                 .map(c -> c.getMetadata().getVersion().getFriendlyString())
-                .orElse("3.0.1");
+                .orElse("3.0.2");
     }
 
     public static Identifier id(String path) {
@@ -141,6 +142,12 @@ public final class FinlandiaMod implements ModInitializer {
                 return true;
             }
             return ARCADE.onAllowDeath(sp, source, damageAmount);
+        });
+
+        ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
+            if (newPlayer.level().getServer() != null) {
+                ARCADE.onAfterRespawn(oldPlayer, newPlayer, alive, newPlayer.level().getServer());
+            }
         });
 
         // 11. PvE Mob & Boss Kills (Dungeon of the Arbalist)

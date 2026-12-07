@@ -34,7 +34,11 @@ public record RealMapSpec(
         Identifier tickFunction,
         Identifier joinFunction,
         boolean hasMapsData,
-        boolean hasCommandStorage
+        boolean hasCommandStorage,
+        int minForcedChunkX,
+        int minForcedChunkZ,
+        int maxForcedChunkX,
+        int maxForcedChunkZ
 ) {
     public Item menuIcon() {
         return menuIconSupplier.get();
@@ -62,7 +66,8 @@ public record RealMapSpec(
             Identifier.fromNamespaceAndPath("mw", "tick"),
             Identifier.fromNamespaceAndPath("mw", "event/player_joined"),
             false,
-            false
+            false,
+            0, 0, 0, 0
     );
 
     public static final RealMapSpec ARBALIST = new RealMapSpec(
@@ -87,7 +92,8 @@ public record RealMapSpec(
             Identifier.fromNamespaceAndPath("general", "main"),
             Identifier.fromNamespaceAndPath("general", "join_game"),
             true,
-            true
+            true,
+            0, 0, 0, 0
     );
 
     public static final RealMapSpec ISLAND_FALL = new RealMapSpec(
@@ -111,8 +117,9 @@ public record RealMapSpec(
             null,
             Identifier.fromNamespaceAndPath("island_fall", "tick"),
             Identifier.fromNamespaceAndPath("island_fall", "intro"),
+            true,
             false,
-            false
+            -2, -2, 2, 2
     );
 
     public static final RealMapSpec BEACONATORS = new RealMapSpec(
@@ -136,8 +143,9 @@ public record RealMapSpec(
             null,
             null,
             null,
+            true,
             false,
-            false
+            -4, -4, 2, 3
     );
 
     public static final List<RealMapSpec> ALL = List.of(

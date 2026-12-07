@@ -4,6 +4,7 @@ import io.github.landrcy.finlandia.block.FinlandiaBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -200,6 +201,7 @@ public final class BedWarsMapBuilder {
         BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
 
         // Bottom floor (y = minY) & Top ceiling (y = maxY)
+        BlockState air = Blocks.AIR.defaultBlockState();
         for (int x = minX; x <= maxX; x++) {
             for (int z = minZ; z <= maxZ; z++) {
                 m.set(x, minY, z);
@@ -208,6 +210,10 @@ public final class BedWarsMapBuilder {
                 }
                 m.set(x, maxY, z);
                 if (!level.getBlockState(m).is(FinlandiaBlocks.NOTHING_BLOCK)) {
+                    level.setBlock(m, nothing, FAST_PLACE_FLAGS);
+                } else if (level.getBrightness(LightLayer.SKY, m.below()) < 15) {
+                    // Auto-repair stale SkyLight=0 chunks & ChunkSkyLightSources left over from v3.0.1 worlds!
+                    level.setBlock(m, air, FAST_PLACE_FLAGS);
                     level.setBlock(m, nothing, FAST_PLACE_FLAGS);
                 }
             }

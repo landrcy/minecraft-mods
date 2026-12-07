@@ -22,7 +22,7 @@ PATCH_FILE = pathlib.Path("/home/antigravity/realms-imports/audit/beaconators_pa
 CP_FILE = pathlib.Path("/home/antigravity/realms-imports/mc263.cp")
 
 TAG = "finlandia_beaconators"
-BC_BOX = "x=-140,y=0,z=-140,dx=280,dy=220,dz=280"
+BC_BOX = "distance=0.."
 
 BC_OBJECTIVES = [
     "killRow", "Beacons", "2coins", "coins", "bc_time", "double", "haste",
@@ -755,6 +755,24 @@ def main():
     )
     if (SRC_WORLD / "entities").exists():
         shutil.copytree(SRC_WORLD / "entities", DST_MAP / "entities")
+
+    # Remap any Beaconators map artworks by +2000 so they never collide with Arbalist or Island Fall!
+    subprocess.run(
+        [
+            "/usr/lib/jvm/java-25-openjdk-amd64/bin/java",
+            "-Xmx2G",
+            "-cp",
+            f"/home/antigravity/realms-imports:{cp}",
+            "Mc263Tool",
+            "remap-maps",
+            str(DST_MAP / "entities"),
+            str(DST_MAP / "region"),
+            str(SRC_WORLD.parent.parent.parent / "data" / "minecraft" / "maps"),
+            str(DST_MAP / "maps"),
+            "2000",
+        ],
+        check=True,
+    )
 
     # Emit beaconators:reset_players function (resets ONLY Beaconators' 22 objectives on Beaconators players!)
     fn_dir = DST_DP / "function"

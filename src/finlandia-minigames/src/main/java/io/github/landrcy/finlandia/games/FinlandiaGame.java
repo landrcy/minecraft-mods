@@ -83,5 +83,7 @@ public interface FinlandiaGame {
         return true;
     }
 
+    default void onAfterRespawn(ServerPlayer oldPlayer, ServerPlayer newPlayer, boolean alive, MinecraftServer server) {}
+
     default void onLivingDeath(LivingEntity entity, DamageSource source, MinecraftServer server) {}
 }
