@@ -1,0 +1,1459 @@
+package io.github.landrcy.finlandia.bedwars;
+
+import io.github.landrcy.finlandia.FinlandiaMod;
+import io.github.landrcy.finlandia.core.PlayerStateStore;
+import io.github.landrcy.finlandia.core.SoundHelper;
+import io.github.landrcy.finlandia.network.ServerHudSyncPayload;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.Unit;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Display;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.item.PrimedTnt;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.projectile.hurtingprojectile.LargeFireball;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.DyedItemColor;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * Complete Hypixel-style bare-bones BedWars session engine:
+ * generators, beds, dual custom villager GUIs, diamond upgrades, traps, sounds,
+ * fireball/TNT safe explosions, void kills, 5s respawn, and full arena reset.
+ */
+public final class BedWarsSession {
+
+    public enum State {
+        WAITING,
+        STARTING,
+        ACTIVE,
+        ENDING
+    }
+
+    public enum ShopNpcKind {
+        ITEM_SHOP,
+        UPGRADE_SHOP
+    }
+
+    private record TrackedTnt(UUID entityUuid, UUID placerUuid) {}
+
+    private static final int AUTO_START_MIN_PLAYERS = 2;
+    private static final int MAX_PLAYERS = 16;
+    private static final int COUNTDOWN_SECONDS = 10;
+    private static final int RESPAWN_TICKS = 5 * 20;
+    private static final int ENDING_SECONDS = 6;
+    private static final long COMBAT_CREDIT_WINDOW_TICKS = 10 * 20;
+
+    private final MinecraftServer server;
+    private final BedWarsArena arena;
+    private final PlayerStateStore playerStates;
+
+    private State state = State.WAITING;
+    private final Set<UUID> participants = new LinkedHashSet<>();
+    private final Map<UUID, BedWarsTeamColor> preferredTeams = new HashMap<>();
+    private final Map<BedWarsTeamColor, BedWarsTeamState> teamStates = new EnumMap<>(BedWarsTeamColor.class);
+    private final Map<UUID, BedWarsPlayerState> playerGameStates = new LinkedHashMap<>();
+
+    private final Map<UUID, ShopNpcKind> shopNpcs = new HashMap<>();
+    private final List<UUID> hologramEntities = new ArrayList<>();
+    private final List<BedWarsGenerator.ForgeGenerator> forgeGenerators = new ArrayList<>();
+    private final List<BedWarsGenerator.TieredGenerator> tieredGenerators = new ArrayList<>();
+    private final List<TrackedTnt> trackedTnts = new ArrayList<>();
+
+    private long tickCount = 0L;
+    private int countdownSeconds = COUNTDOWN_SECONDS;
+    private int elapsedMatchSeconds = 0;
+    private int endingSecondsRemaining = 0;
+    private int diamondTier = 1;
+    private int emeraldTier = 1;
+    private boolean bedsAutoDestroyed = false;
+
+    public BedWarsSession(MinecraftServer server, BedWarsArena arena, PlayerStateStore playerStates) {
+        this.server = server;
+        this.arena = arena;
+        this.playerStates = playerStates;
+        for (BedWarsTeamColor color : BedWarsTeamColor.values()) {
+            teamStates.put(color, new BedWarsTeamState(color));
+        }
+    }
+
+    public BedWarsArena getArena() {
+        return arena;
+    }
+
+    public State getState() {
+        return state;
+    }
+
+    public boolean isActive() {
+        return state == State.ACTIVE;
+    }
+
+    public boolean isParticipant(UUID uuid) {
+        return participants.contains(uuid);
+    }
+
+    public int getParticipantCount() {
+        return participants.size();
+    }
+
+    public ServerLevel getLevel() {
+        ServerLevel lvl = server.getLevel(arena.getDimension());
+        return lvl != null ? lvl : server.overworld();
+    }
+
+    public Optional<BedWarsPlayerState> getPlayerState(UUID uuid) {
+        return Optional.ofNullable(playerGameStates.get(uuid));
+    }
+
+    // --- Joining, Team Preference, Leaving ---
+
+    public boolean join(ServerPlayer player) {
+        if (state != State.WAITING && state != State.STARTING) {
+            player.sendSystemMessage(Component.literal("That BedWars match is already in progress!").withStyle(ChatFormatting.RED));
+            return false;
+        }
+        if (participants.size() >= MAX_PLAYERS) {
+            player.sendSystemMessage(Component.literal("Arena " + arena.getName() + " is full!").withStyle(ChatFormatting.RED));
+            return false;
+        }
+        if (participants.contains(player.getUUID())) {
+            player.sendSystemMessage(Component.literal("You are already in this BedWars arena!").withStyle(ChatFormatting.YELLOW));
+            return false;
+        }
+
+        playerStates.captureIfAbsent(player);
+        playerStates.prepareClean(player, GameType.ADVENTURE);
+        Vec3 lobby = arena.getLobbySpawn();
+        player.teleportTo(getLevel(), lobby.x, lobby.y, lobby.z, Set.of(), 0.0f, 0.0f, true);
+
+        participants.add(player.getUUID());
+        SoundHelper.play(player, SoundEvents.EXPERIENCE_ORB_PICKUP, 0.8f, 1.2f);
+        broadcast(Component.literal(player.getName().getString()).withStyle(ChatFormatting.AQUA)
+                .append(Component.literal(" joined BedWars! ").withStyle(ChatFormatting.GRAY))
+                .append(Component.literal("(" + participants.size() + "/" + MAX_PLAYERS + ")").withStyle(ChatFormatting.YELLOW)));
+
+        if (state == State.WAITING && participants.size() >= AUTO_START_MIN_PLAYERS) {
+            beginCountdown();
+        }
+        return true;
+    }
+
+    public boolean selectPreferredTeam(ServerPlayer player, BedWarsTeamColor color) {
+        if (!participants.contains(player.getUUID())) {
+            return false;
+        }
+        if (state != State.WAITING && state != State.STARTING) {
+            player.sendSystemMessage(Component.literal("You can only pick a team before the match starts!").withStyle(ChatFormatting.RED));
+            return false;
+        }
+        preferredTeams.put(player.getUUID(), color);
+        SoundHelper.play(player, SoundEvents.UI_BUTTON_CLICK, 0.8f, 1.2f);
+        player.sendSystemMessage(Component.literal("Selected team preference: ").withStyle(ChatFormatting.GRAY)
+                .append(Component.literal(color.getDisplayName()).withStyle(color.getChatColor(), ChatFormatting.BOLD)));
+        return true;
+    }
+
+    public void leave(ServerPlayer player, boolean silent) {
+        UUID uuid = player.getUUID();
+        if (!participants.remove(uuid)) {
+            return;
+        }
+        preferredTeams.remove(uuid);
+
+        BedWarsPlayerState pState = playerGameStates.remove(uuid);
+        if (pState != null) {
+            BedWarsTeamState tState = teamStates.get(pState.getTeam());
+            if (tState != null) {
+                tState.removeMember(uuid);
+            }
+        }
+
+        playerStates.restore(player, server);
+
+        if (!silent) {
+            broadcast(Component.literal(player.getName().getString()).withStyle(ChatFormatting.GRAY)
+                    .append(Component.literal(" left BedWars.").withStyle(ChatFormatting.DARK_GRAY)));
+        }
+
+        if (state == State.STARTING && participants.size() < AUTO_START_MIN_PLAYERS) {
+            state = State.WAITING;
+            countdownSeconds = COUNTDOWN_SECONDS;
+            broadcast(Component.literal("Countdown cancelled — waiting for more players.").withStyle(ChatFormatting.RED));
+            SoundHelper.playAll(getOnlineParticipants(), SoundEvents.VILLAGER_NO, 0.8f, 1.0f);
+        } else if (state == State.ACTIVE) {
+            if (participants.isEmpty()) {
+                resetNow();
+            } else {
+                checkTeamEliminationsAndVictory();
+            }
+        }
+    }
+
+    public boolean forceStart() {
+        if (state != State.WAITING && state != State.STARTING) {
+            return false;
+        }
+        if (participants.isEmpty()) {
+            return false;
+        }
+        startMatch();
+        return true;
+    }
+
+    public void forceStop() {
+        broadcast(Component.literal("BedWars match stopped by an administrator.").withStyle(ChatFormatting.RED));
+        resetNow();
+    }
+
+    private void beginCountdown() {
+        state = State.STARTING;
+        countdownSeconds = COUNTDOWN_SECONDS;
+        broadcast(Component.literal("Game starting in ").withStyle(ChatFormatting.YELLOW)
+                .append(Component.literal(countdownSeconds + "s").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD))
+                .append(Component.literal("!").withStyle(ChatFormatting.YELLOW)));
+        SoundHelper.playAll(getOnlineParticipants(), SoundEvents.NOTE_BLOCK_PLING, 0.8f, 1.0f);
+    }
+
+    // --- Match Start ---
+
+    private void startMatch() {
+        ServerLevel level = getLevel();
+        state = State.ACTIVE;
+        elapsedMatchSeconds = 0;
+        diamondTier = 1;
+        emeraldTier = 1;
+        bedsAutoDestroyed = false;
+
+        // Reset team states & assign players evenly (honoring team preferences first)
+        for (BedWarsTeamColor color : BedWarsTeamColor.values()) {
+            teamStates.put(color, new BedWarsTeamState(color));
+        }
+        playerGameStates.clear();
+
+        List<ServerPlayer> online = getOnlineParticipants();
+        // Assign players with explicit preference first
+        List<ServerPlayer> unassigned = new ArrayList<>();
+        for (ServerPlayer player : online) {
+            BedWarsTeamColor pref = preferredTeams.get(player.getUUID());
+            if (pref != null && teamStates.get(pref).getMembers().size() < 4) {
+                assignToTeam(player, pref);
+            } else {
+                unassigned.add(player);
+            }
+        }
+        // Distribute remaining players to smallest teams
+        for (ServerPlayer player : unassigned) {
+            BedWarsTeamColor best = BedWarsTeamColor.RED;
+            int minSize = Integer.MAX_VALUE;
+            for (BedWarsTeamColor color : BedWarsTeamColor.values()) {
+                int sz = teamStates.get(color).getMembers().size();
+                if (sz < minSize) {
+                    minSize = sz;
+                    best = color;
+                }
+            }
+            assignToTeam(player, best);
+        }
+
+        // Empty teams start with no bed & eliminated so victory logic works cleanly for 2, 3, or 4 teams
+        BedWarsMapBuilder.clearWaitingLobby(level, arena.getCenter());
+        BedWarsMapBuilder.restoreBeds(level, arena);
+
+        for (BedWarsTeamColor color : BedWarsTeamColor.values()) {
+            BedWarsTeamState ts = teamStates.get(color);
+            if (ts.getMembers().isEmpty()) {
+                ts.setBedAlive(false);
+                ts.setEliminated(true);
+                BedWarsArena.TeamBase base = arena.getBase(color);
+                level.setBlock(base.bedFootPos(), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+                level.setBlock(base.bedHeadPos(), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+            }
+        }
+
+        // Spawn Villagers & Generators
+        spawnShopVillagers(level);
+        setupGenerators(level);
+
+        // Teleport every player to their team island & equip starter kit
+        for (ServerPlayer player : online) {
+            BedWarsPlayerState pState = playerGameStates.get(player.getUUID());
+            BedWarsTeamState tState = teamStates.get(pState.getTeam());
+            spawnPlayerAtBase(player, pState, tState);
+
+            SoundHelper.sendTitle(
+                    player,
+                    Component.literal("BED WARS").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
+                    Component.literal("Protect your bed and destroy enemy beds!").withStyle(ChatFormatting.YELLOW),
+                    5, 45, 10
+            );
+            SoundHelper.play(player, SoundEvents.PLAYER_LEVELUP, 0.9f, 1.1f);
+        }
+
+        broadcast(Component.literal("========================================").withStyle(ChatFormatting.GREEN));
+        broadcast(Component.literal("  BED WARS").withStyle(ChatFormatting.WHITE, ChatFormatting.BOLD));
+        broadcast(Component.literal("  Protect your bed and destroy enemy beds!").withStyle(ChatFormatting.YELLOW));
+        broadcast(Component.literal("  Upgrade yourself and your team at the Villagers!").withStyle(ChatFormatting.YELLOW));
+        broadcast(Component.literal("========================================").withStyle(ChatFormatting.GREEN));
+    }
+
+    private void assignToTeam(ServerPlayer player, BedWarsTeamColor color) {
+        teamStates.get(color).addMember(player.getUUID());
+        playerGameStates.put(player.getUUID(), new BedWarsPlayerState(player.getUUID(), color));
+    }
+
+    private void spawnShopVillagers(ServerLevel level) {
+        despawnManagedEntities(level);
+        for (BedWarsArena.TeamBase base : arena.getBases().values()) {
+            spawnVillagerNpc(level, base.itemShopPos(), base.itemShopYaw(), ShopNpcKind.ITEM_SHOP,
+                    Component.literal("ITEM SHOP").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
+                            .append(Component.literal("\n"))
+                            .append(Component.literal("RIGHT CLICK").withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD)));
+            spawnVillagerNpc(level, base.upgradeShopPos(), base.upgradeShopYaw(), ShopNpcKind.UPGRADE_SHOP,
+                    Component.literal("TEAM UPGRADES").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD)
+                            .append(Component.literal("\n"))
+                            .append(Component.literal("RIGHT CLICK").withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD)));
+        }
+    }
+
+    private void spawnVillagerNpc(ServerLevel level, Vec3 pos, float yaw, ShopNpcKind kind, Component hologramText) {
+        Villager villager = EntityTypes.VILLAGER.create(level, EntitySpawnReason.COMMAND);
+        if (villager != null) {
+            villager.setPos(pos.x, pos.y, pos.z);
+            villager.setYRot(yaw);
+            villager.setYHeadRot(yaw);
+            villager.yBodyRot = yaw;
+            villager.setNoAi(true);
+            villager.setPermanentlyInvulnerable(true);
+            villager.setSilent(true);
+            villager.setPersistenceRequired();
+            villager.addTag("finlandia_bw_entity");
+            level.addFreshEntity(villager);
+            shopNpcs.put(villager.getUUID(), kind);
+        }
+
+        Display.TextDisplay holo = EntityTypes.TEXT_DISPLAY.create(level, EntitySpawnReason.COMMAND);
+        if (holo != null) {
+            holo.setPos(pos.x, pos.y + 2.25, pos.z);
+            holo.setBillboardConstraints(Display.BillboardConstraints.CENTER);
+            holo.setNoGravity(true);
+            holo.setPermanentlyInvulnerable(true);
+            holo.setText(hologramText);
+            holo.addTag("finlandia_bw_entity");
+            level.addFreshEntity(holo);
+            hologramEntities.add(holo.getUUID());
+        }
+    }
+
+    private void setupGenerators(ServerLevel level) {
+        forgeGenerators.clear();
+        tieredGenerators.clear();
+
+        for (BedWarsArena.TeamBase base : arena.getBases().values()) {
+            if (!teamStates.get(base.color()).getMembers().isEmpty()) {
+                forgeGenerators.add(new BedWarsGenerator.ForgeGenerator(base.color(), base.forgePos()));
+            }
+        }
+        for (BlockPos dPos : arena.getDiamondGenerators()) {
+            BedWarsGenerator.TieredGenerator gen = new BedWarsGenerator.TieredGenerator(
+                    BedWarsGenerator.TieredGenerator.Kind.DIAMOND, dPos);
+            gen.spawnVisuals(level);
+            tieredGenerators.add(gen);
+        }
+        for (BlockPos ePos : arena.getEmeraldGenerators()) {
+            BedWarsGenerator.TieredGenerator gen = new BedWarsGenerator.TieredGenerator(
+                    BedWarsGenerator.TieredGenerator.Kind.EMERALD, ePos);
+            gen.spawnVisuals(level);
+            tieredGenerators.add(gen);
+        }
+    }
+
+    private void despawnManagedEntities(ServerLevel level) {
+        for (UUID uuid : shopNpcs.keySet()) {
+            Entity e = level.getEntity(uuid);
+            if (e != null) {
+                e.discard();
+            }
+        }
+        shopNpcs.clear();
+
+        for (UUID uuid : hologramEntities) {
+            Entity e = level.getEntity(uuid);
+            if (e != null) {
+                e.discard();
+            }
+        }
+        hologramEntities.clear();
+
+        for (BedWarsGenerator.TieredGenerator gen : tieredGenerators) {
+            gen.despawnVisuals(level);
+        }
+        tieredGenerators.clear();
+        forgeGenerators.clear();
+        trackedTnts.clear();
+
+        // Sweep any stray dropped resources or BedWars-tagged entities in the arena envelope
+        BlockPos c = arena.getCenter();
+        AABB box = new AABB(
+                c.getX() - BedWarsArena.MAX_BUILD_RADIUS,
+                c.getY() - 30,
+                c.getZ() - BedWarsArena.MAX_BUILD_RADIUS,
+                c.getX() + BedWarsArena.MAX_BUILD_RADIUS,
+                c.getY() + 45,
+                c.getZ() + BedWarsArena.MAX_BUILD_RADIUS
+        );
+        for (Entity e : level.getEntities((Entity) null, box, ent -> ent.entityTags().contains("finlandia_bw_entity")
+                || ent instanceof ItemEntity)) {
+            e.discard();
+        }
+    }
+
+    // --- Gear & Upgrades ---
+
+    private void spawnPlayerAtBase(ServerPlayer player, BedWarsPlayerState pState, BedWarsTeamState tState) {
+        BedWarsArena.TeamBase base = arena.getBase(pState.getTeam());
+        playerStates.prepareClean(player, GameType.SURVIVAL);
+        player.teleportTo(getLevel(), base.spawnPos().x, base.spawnPos().y, base.spawnPos().z,
+                Set.of(), base.spawnYaw(), 0.0f, true);
+
+        // Starter unbreakable Wooden Sword (+ Sharpness if upgraded)
+        ItemStack sword = new ItemStack(Items.WOODEN_SWORD);
+        sword.set(DataComponents.UNBREAKABLE, Unit.INSTANCE);
+        if (tState.getSharpnessLevel() > 0) {
+            BedWarsShopCatalog.tryEnchant(player, sword, Enchantments.SHARPNESS, tState.getSharpnessLevel());
+        }
+        player.getInventory().setItem(0, sword);
+
+        // Permanent Shears & Tiered Pickaxe/Axe
+        if (pState.hasPermanentShears()) {
+            ItemStack shears = new ItemStack(Items.SHEARS);
+            shears.set(DataComponents.UNBREAKABLE, Unit.INSTANCE);
+            player.getInventory().add(shears);
+        }
+        syncPlayerTools(player, pState);
+        equipTeamArmor(player, pState, tState);
+        applyHasteEffect(player, tState);
+        pState.setSpawnProtectTicks(60); // 3s spawn protection
+    }
+
+    public void equipTeamArmor(ServerPlayer player, BedWarsPlayerState pState, BedWarsTeamState tState) {
+        int rgb = pState.getTeam().getArmorRgb();
+        ItemStack helmet = dyedLeather(Items.LEATHER_HELMET, rgb);
+        ItemStack chest = dyedLeather(Items.LEATHER_CHESTPLATE, rgb);
+        ItemStack legs;
+        ItemStack boots;
+
+        switch (pState.getArmorTier()) {
+            case BedWarsPlayerState.ARMOR_CHAINMAIL -> {
+                legs = unbreakable(Items.CHAINMAIL_LEGGINGS);
+                boots = unbreakable(Items.CHAINMAIL_BOOTS);
+            }
+            case BedWarsPlayerState.ARMOR_IRON -> {
+                legs = unbreakable(Items.IRON_LEGGINGS);
+                boots = unbreakable(Items.IRON_BOOTS);
+            }
+            case BedWarsPlayerState.ARMOR_DIAMOND -> {
+                legs = unbreakable(Items.DIAMOND_LEGGINGS);
+                boots = unbreakable(Items.DIAMOND_BOOTS);
+            }
+            default -> {
+                legs = dyedLeather(Items.LEATHER_LEGGINGS, rgb);
+                boots = dyedLeather(Items.LEATHER_BOOTS, rgb);
+            }
+        }
+
+        int prot = tState.getProtectionLevel();
+        if (prot > 0) {
+            BedWarsShopCatalog.tryEnchant(player, helmet, Enchantments.PROTECTION, prot);
+            BedWarsShopCatalog.tryEnchant(player, chest, Enchantments.PROTECTION, prot);
+            BedWarsShopCatalog.tryEnchant(player, legs, Enchantments.PROTECTION, prot);
+            BedWarsShopCatalog.tryEnchant(player, boots, Enchantments.PROTECTION, prot);
+        }
+
+        player.setItemSlot(EquipmentSlot.HEAD, helmet);
+        player.setItemSlot(EquipmentSlot.CHEST, chest);
+        player.setItemSlot(EquipmentSlot.LEGS, legs);
+        player.setItemSlot(EquipmentSlot.FEET, boots);
+    }
+
+    public void syncPlayerTools(ServerPlayer player, BedWarsPlayerState pState) {
+        // Remove older pickaxes/axes first, then grant exact current tier
+        Inventory inv = player.getInventory();
+        if (pState.getPickaxeTier() > 0) {
+            removeMatching(inv, Items.WOODEN_PICKAXE, Items.IRON_PICKAXE, Items.GOLDEN_PICKAXE, Items.DIAMOND_PICKAXE);
+            BedWarsShopCatalog.nextPickaxeSpec(pState.getPickaxeTier() - 1).ifPresent(spec -> {
+                ItemStack pick = unbreakable(spec.item());
+                BedWarsShopCatalog.tryEnchant(player, pick, Enchantments.EFFICIENCY, spec.efficiencyLevel());
+                inv.add(pick);
+            });
+        }
+        if (pState.getAxeTier() > 0) {
+            removeMatching(inv, Items.WOODEN_AXE, Items.STONE_AXE, Items.IRON_AXE, Items.DIAMOND_AXE);
+            BedWarsShopCatalog.nextAxeSpec(pState.getAxeTier() - 1).ifPresent(spec -> {
+                ItemStack axe = unbreakable(spec.item());
+                BedWarsShopCatalog.tryEnchant(player, axe, Enchantments.EFFICIENCY, spec.efficiencyLevel());
+                inv.add(axe);
+            });
+        }
+    }
+
+    public void applyTeamUpgradesToOnlineMembers(BedWarsTeamColor color) {
+        BedWarsTeamState tState = teamStates.get(color);
+        for (ServerPlayer player : getOnlineTeamMembers(color)) {
+            BedWarsPlayerState pState = playerGameStates.get(player.getUUID());
+            if (pState == null || pState.isPermanentlyEliminated()) {
+                continue;
+            }
+            equipTeamArmor(player, pState, tState);
+            applyHasteEffect(player, tState);
+            if (tState.getSharpnessLevel() > 0) {
+                Inventory inv = player.getInventory();
+                for (int i = 0; i < inv.getContainerSize(); i++) {
+                    ItemStack s = inv.getItem(i);
+                    if (s.is(Items.WOODEN_SWORD) || s.is(Items.STONE_SWORD)
+                            || s.is(Items.IRON_SWORD) || s.is(Items.DIAMOND_SWORD)) {
+                        BedWarsShopCatalog.tryEnchant(player, s, Enchantments.SHARPNESS, tState.getSharpnessLevel());
+                    }
+                }
+            }
+        }
+    }
+
+    private static void applyHasteEffect(ServerPlayer player, BedWarsTeamState tState) {
+        if (tState.getHasteLevel() > 0) {
+            player.addEffect(new MobEffectInstance(MobEffects.HASTE, 20 * 10, tState.getHasteLevel() - 1, true, false));
+        }
+    }
+
+    private static ItemStack unbreakable(Item item) {
+        ItemStack stack = new ItemStack(item);
+        stack.set(DataComponents.UNBREAKABLE, Unit.INSTANCE);
+        return stack;
+    }
+
+    private static ItemStack dyedLeather(Item item, int rgb) {
+        ItemStack stack = unbreakable(item);
+        stack.set(DataComponents.DYED_COLOR, new DyedItemColor(rgb));
+        return stack;
+    }
+
+    private static void removeMatching(Inventory inv, Item... items) {
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack s = inv.getItem(i);
+            for (Item target : items) {
+                if (s.is(target)) {
+                    inv.setItem(i, ItemStack.EMPTY);
+                    break;
+                }
+            }
+        }
+    }
+
+    // --- Main Tick Loop (20 TPS) ---
+
+    public void tick() {
+        tickCount++;
+        boolean isSecond = (tickCount % 20L) == 0L;
+        ServerLevel level = getLevel();
+
+        switch (state) {
+            case WAITING -> keepLobbyPlayersHealthy();
+            case STARTING -> {
+                keepLobbyPlayersHealthy();
+                if (isSecond) {
+                    if (countdownSeconds <= 0) {
+                        startMatch();
+                    } else {
+                        if (countdownSeconds <= 5 || countdownSeconds == 10) {
+                            broadcast(Component.literal("The game starts in ").withStyle(ChatFormatting.YELLOW)
+                                    .append(Component.literal(String.valueOf(countdownSeconds)).withStyle(ChatFormatting.RED, ChatFormatting.BOLD))
+                                    .append(Component.literal(countdownSeconds == 1 ? " second!" : " seconds!").withStyle(ChatFormatting.YELLOW)));
+                            SoundHelper.sendTitleAll(
+                                    getOnlineParticipants(),
+                                    Component.literal(String.valueOf(countdownSeconds)).withStyle(
+                                            countdownSeconds <= 3 ? ChatFormatting.RED : ChatFormatting.YELLOW, ChatFormatting.BOLD),
+                                    Component.literal("Prepare to fight!").withStyle(ChatFormatting.GRAY),
+                                    0, 22, 5
+                            );
+                            SoundHelper.playAll(getOnlineParticipants(), SoundEvents.UI_BUTTON_CLICK, 0.8f,
+                                    countdownSeconds <= 3 ? 1.5f : 1.0f);
+                        }
+                        countdownSeconds--;
+                    }
+                }
+            }
+            case ACTIVE -> tickActiveMatch(level, isSecond);
+            case ENDING -> {
+                if (isSecond) {
+                    endingSecondsRemaining--;
+                    if (endingSecondsRemaining <= 0) {
+                        resetNow();
+                    }
+                }
+            }
+        }
+    }
+
+    private void keepLobbyPlayersHealthy() {
+        for (ServerPlayer player : getOnlineParticipants()) {
+            player.getFoodData().setFoodLevel(20);
+            player.setHealth(player.getMaxHealth());
+            if (player.getY() < arena.getCenter().getY() + BedWarsArena.LOBBY_OFFSET_Y - 5) {
+                Vec3 lobby = arena.getLobbySpawn();
+                player.teleportTo(getLevel(), lobby.x, lobby.y, lobby.z, Set.of(), 0.0f, 0.0f, true);
+            }
+        }
+    }
+
+    private void tickActiveMatch(ServerLevel level, boolean isSecond) {
+        // 1. Tick Base Forges
+        for (BedWarsGenerator.ForgeGenerator forge : forgeGenerators) {
+            BedWarsTeamState ts = teamStates.get(forge.getTeam());
+            if (!ts.isEliminated()) {
+                forge.tick(level, ts.getForgeLevel());
+            }
+        }
+
+        // 2. Tick Diamond/Emerald spinning block animations & 1Hz timers
+        for (BedWarsGenerator.TieredGenerator gen : tieredGenerators) {
+            gen.tickAnimation(level);
+            if (isSecond) {
+                gen.tickSecond(level);
+            }
+        }
+
+        // 3. Intercept tracked BedWars TNT right before vanilla detonation so map stone & glass stay safe
+        Iterator<TrackedTnt> tntIt = trackedTnts.iterator();
+        while (tntIt.hasNext()) {
+            TrackedTnt tracked = tntIt.next();
+            Entity ent = level.getEntity(tracked.entityUuid());
+            if (!(ent instanceof PrimedTnt tnt) || !tnt.isAlive()) {
+                tntIt.remove();
+                continue;
+            }
+            if (tnt.getFuse() <= 2) {
+                Vec3 pos = tnt.position();
+                tnt.discard();
+                tntIt.remove();
+                ServerPlayer placer = server.getPlayerList().getPlayer(tracked.placerUuid());
+                detonateBedWarsBlast(level, pos, placer, 3.8, 6.0, 1.15);
+            }
+        }
+
+        // 4. Tick players: hunger lock, spawn protect, void check, respawn timer
+        for (ServerPlayer player : getOnlineParticipants()) {
+            player.getFoodData().setFoodLevel(20);
+            BedWarsPlayerState pState = playerGameStates.get(player.getUUID());
+            if (pState == null || pState.isPermanentlyEliminated()) {
+                continue;
+            }
+
+            if (pState.getSpawnProtectTicks() > 0) {
+                pState.setSpawnProtectTicks(pState.getSpawnProtectTicks() - 1);
+            }
+
+            if (pState.isRespawning()) {
+                int beforeSec = pState.getRespawnSecondsCeil();
+                pState.setRespawnTicks(pState.getRespawnTicks() - 1);
+                int afterSec = pState.getRespawnSecondsCeil();
+                if (pState.getRespawnTicks() <= 0) {
+                    BedWarsTeamState tState = teamStates.get(pState.getTeam());
+                    spawnPlayerAtBase(player, pState, tState);
+                    SoundHelper.sendTitle(
+                            player,
+                            Component.literal("RESPAWNED!").withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD),
+                            Component.empty(),
+                            0, 20, 5
+                    );
+                    SoundHelper.play(player, SoundEvents.EXPERIENCE_ORB_PICKUP, 0.9f, 1.5f);
+                } else if (afterSec != beforeSec && afterSec > 0) {
+                    SoundHelper.sendTitle(
+                            player,
+                            Component.literal("YOU DIED!").withStyle(ChatFormatting.RED, ChatFormatting.BOLD),
+                            Component.literal("You will respawn in ").withStyle(ChatFormatting.YELLOW)
+                                    .append(Component.literal(String.valueOf(afterSec)).withStyle(ChatFormatting.RED, ChatFormatting.BOLD))
+                                    .append(Component.literal(afterSec == 1 ? " second!" : " seconds!").withStyle(ChatFormatting.YELLOW)),
+                            0, 25, 0
+                    );
+                    SoundHelper.play(player, SoundEvents.UI_BUTTON_CLICK, 0.6f, 1.0f);
+                }
+                continue;
+            }
+
+            // Void death check
+            if (player.getY() < arena.getVoidY()) {
+                UUID attackerUuid = pState.getRecentAttacker(tickCount, COMBAT_CREDIT_WINDOW_TICKS);
+                ServerPlayer attacker = attackerUuid == null ? null : server.getPlayerList().getPlayer(attackerUuid);
+                handlePlayerDeath(player, attacker, true);
+            }
+        }
+
+        // 5. Base Heal Pool, Haste refresh, and Traps check every 10 ticks
+        if (tickCount % 10L == 0L) {
+            tickBaseEffectsAndTraps();
+        }
+
+        // 6. Match timer & timed Hypixel escalation events
+        if (isSecond) {
+            elapsedMatchSeconds++;
+            checkMatchEvents(level);
+        }
+    }
+
+    private void tickBaseEffectsAndTraps() {
+        for (BedWarsTeamColor color : BedWarsTeamColor.values()) {
+            BedWarsTeamState tState = teamStates.get(color);
+            if (tState.isEliminated()) {
+                continue;
+            }
+            tState.tickTrapCooldown();
+            BedWarsArena.TeamBase base = arena.getBase(color);
+            Vec3 basePos = base.spawnPos();
+
+            // Refresh Haste & Heal Pool for teammates
+            for (ServerPlayer mate : getOnlineTeamMembers(color)) {
+                BedWarsPlayerState ps = playerGameStates.get(mate.getUUID());
+                if (ps == null || ps.isPermanentlyEliminated() || ps.isRespawning()) {
+                    continue;
+                }
+                applyHasteEffect(mate, tState);
+                if (tState.hasHealPool() && mate.position().distanceToSqr(basePos) <= 11.0 * 11.0) {
+                    mate.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 60, 0, true, false));
+                }
+            }
+
+            // Check intruder traps
+            if (!tState.getTraps().isEmpty() && tState.getTrapCooldownTicks() <= 0) {
+                Vec3 bedCenter = Vec3.atCenterOf(base.bedFootPos());
+                for (ServerPlayer other : getOnlineParticipants()) {
+                    BedWarsPlayerState otherPs = playerGameStates.get(other.getUUID());
+                    if (otherPs == null || otherPs.getTeam() == color
+                            || otherPs.isPermanentlyEliminated() || otherPs.isRespawning()) {
+                        continue;
+                    }
+                    if (other.position().distanceToSqr(bedCenter) <= 9.0 * 9.0) {
+                        BedWarsTeamState.TrapType triggered = tState.pollTrap();
+                        if (triggered != null) {
+                            tState.setTrapCooldownTicks(30 * 20);
+                            activateTrap(color, triggered, other);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private void activateTrap(BedWarsTeamColor defenderTeam, BedWarsTeamState.TrapType trap, ServerPlayer intruder) {
+        switch (trap) {
+            case ITS_A_TRAP -> {
+                intruder.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 8 * 20, 0));
+                intruder.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, 8 * 20, 0));
+            }
+            case COUNTER_OFFENSIVE -> {
+                for (ServerPlayer mate : getOnlineTeamMembers(defenderTeam)) {
+                    mate.addEffect(new MobEffectInstance(MobEffects.SPEED, 10 * 20, 0));
+                    mate.addEffect(new MobEffectInstance(MobEffects.JUMP_BOOST, 10 * 20, 1));
+                }
+            }
+            case ALARM -> intruder.removeEffect(MobEffects.INVISIBILITY);
+            case MINER_FATIGUE -> intruder.addEffect(new MobEffectInstance(MobEffects.MINING_FATIGUE, 10 * 20, 0));
+        }
+
+        for (ServerPlayer mate : getOnlineTeamMembers(defenderTeam)) {
+            SoundHelper.sendTitle(
+                    mate,
+                    Component.literal("TRAP TRIGGERED!").withStyle(ChatFormatting.RED, ChatFormatting.BOLD),
+                    Component.literal(trap.getDisplayName() + " was set off!").withStyle(ChatFormatting.YELLOW),
+                    5, 45, 10
+            );
+            SoundHelper.play(mate, SoundEvents.ENDERMAN_STARE, 0.9f, 1.2f);
+        }
+        broadcastToTeam(defenderTeam, Component.literal("ALARM > ").withStyle(ChatFormatting.RED, ChatFormatting.BOLD)
+                .append(Component.literal(trap.getDisplayName() + " was triggered at your base!").withStyle(ChatFormatting.YELLOW)));
+    }
+
+    private void checkMatchEvents(ServerLevel level) {
+        if (elapsedMatchSeconds == 360) {
+            upgradeGenerators(level, BedWarsGenerator.TieredGenerator.Kind.DIAMOND, 2);
+        } else if (elapsedMatchSeconds == 540) {
+            upgradeGenerators(level, BedWarsGenerator.TieredGenerator.Kind.EMERALD, 2);
+        } else if (elapsedMatchSeconds == 720) {
+            upgradeGenerators(level, BedWarsGenerator.TieredGenerator.Kind.DIAMOND, 3);
+        } else if (elapsedMatchSeconds == 900) {
+            upgradeGenerators(level, BedWarsGenerator.TieredGenerator.Kind.EMERALD, 3);
+        } else if (elapsedMatchSeconds == 1080 && !bedsAutoDestroyed) {
+            bedsAutoDestroyed = true;
+            for (BedWarsTeamColor color : BedWarsTeamColor.values()) {
+                BedWarsTeamState ts = teamStates.get(color);
+                if (ts.isBedAlive()) {
+                    ts.setBedAlive(false);
+                    BedWarsArena.TeamBase base = arena.getBase(color);
+                    level.setBlock(base.bedFootPos(), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+                    level.setBlock(base.bedHeadPos(), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+                }
+            }
+            broadcast(Component.literal("BED DESTRUCTION > ").withStyle(ChatFormatting.RED, ChatFormatting.BOLD)
+                    .append(Component.literal("All beds have been destroyed!").withStyle(ChatFormatting.WHITE)));
+            SoundHelper.sendTitleAll(
+                    getOnlineParticipants(),
+                    Component.literal("ALL BEDS DESTROYED!").withStyle(ChatFormatting.RED, ChatFormatting.BOLD),
+                    Component.literal("No more respawns!").withStyle(ChatFormatting.YELLOW),
+                    5, 50, 10
+            );
+            SoundHelper.playAll(getOnlineParticipants(), SoundEvents.ENDER_DRAGON_GROWL, 1.0f, 1.0f);
+        } else if (elapsedMatchSeconds >= 1320) {
+            concludeMatch(null, "Time limit reached — Draw!");
+        }
+    }
+
+    private void upgradeGenerators(ServerLevel level, BedWarsGenerator.TieredGenerator.Kind kind, int newTier) {
+        if (kind == BedWarsGenerator.TieredGenerator.Kind.DIAMOND) {
+            diamondTier = newTier;
+        } else {
+            emeraldTier = newTier;
+        }
+        for (BedWarsGenerator.TieredGenerator gen : tieredGenerators) {
+            if (gen.getKind() == kind) {
+                gen.setTier(newTier, level);
+            }
+        }
+        String label = (kind == BedWarsGenerator.TieredGenerator.Kind.DIAMOND ? "Diamond" : "Emerald")
+                + " Generators have been upgraded to Tier " + (newTier == 2 ? "II" : "III") + "!";
+        ChatFormatting col = kind == BedWarsGenerator.TieredGenerator.Kind.DIAMOND ? ChatFormatting.AQUA : ChatFormatting.DARK_GREEN;
+        broadcast(Component.literal(label).withStyle(col, ChatFormatting.BOLD));
+        SoundHelper.playAll(getOnlineParticipants(), SoundEvents.EXPERIENCE_ORB_PICKUP, 0.9f, 1.4f);
+    }
+
+    // --- Event Callbacks ---
+
+    public InteractionResult onUseEntity(ServerPlayer player, Entity target) {
+        if (state != State.ACTIVE) {
+            return InteractionResult.PASS;
+        }
+        ShopNpcKind npcKind = shopNpcs.get(target.getUUID());
+        if (npcKind == null) {
+            return InteractionResult.PASS;
+        }
+        BedWarsPlayerState pState = playerGameStates.get(player.getUUID());
+        if (pState == null || pState.isPermanentlyEliminated() || pState.isRespawning()) {
+            return InteractionResult.FAIL;
+        }
+        BedWarsTeamState tState = teamStates.get(pState.getTeam());
+        if (npcKind == ShopNpcKind.ITEM_SHOP) {
+            BedWarsShopMenu.open(player, this, pState, tState);
+        } else {
+            BedWarsUpgradeMenu.open(player, this, tState);
+        }
+        SoundHelper.play(player, SoundEvents.UI_BUTTON_CLICK, 0.6f, 1.2f);
+        return InteractionResult.SUCCESS;
+    }
+
+    public boolean isProtectedEntity(Entity target) {
+        return shopNpcs.containsKey(target.getUUID()) || hologramEntities.contains(target.getUUID());
+    }
+
+    public InteractionResult onUseBlock(ServerPlayer player, InteractionHand hand, BlockHitResult hit) {
+        if (state != State.ACTIVE) {
+            return InteractionResult.FAIL;
+        }
+        BedWarsPlayerState pState = playerGameStates.get(player.getUUID());
+        if (pState == null || pState.isPermanentlyEliminated() || pState.isRespawning()) {
+            return InteractionResult.FAIL;
+        }
+
+        ItemStack held = player.getItemInHand(hand);
+        if (!(held.getItem() instanceof BlockItem)) {
+            return InteractionResult.PASS;
+        }
+
+        BlockPos clickedPos = hit.getBlockPos();
+        BlockPos placePos = player.level().getBlockState(clickedPos).canBeReplaced()
+                ? clickedPos
+                : clickedPos.relative(hit.getDirection());
+
+        Optional<String> denied = arena.getPlacementDenialReason(placePos);
+        if (denied.isPresent()) {
+            player.sendSystemMessage(Component.literal(denied.get()).withStyle(ChatFormatting.RED));
+            SoundHelper.play(player, SoundEvents.VILLAGER_NO, 0.8f, 1.0f);
+            return InteractionResult.FAIL;
+        }
+
+        // Auto-ignite TNT on placement (classic Hypixel BedWars!)
+        if (held.is(Items.TNT)) {
+            ServerLevel level = getLevel();
+            if (!player.isCreative()) {
+                held.shrink(1);
+            }
+            PrimedTnt tnt = new PrimedTnt(level, placePos.getX() + 0.5, placePos.getY(), placePos.getZ() + 0.5, player);
+            tnt.setFuse(50);
+            tnt.addTag("finlandia_bw_entity");
+            level.addFreshEntity(tnt);
+            trackedTnts.add(new TrackedTnt(tnt.getUUID(), player.getUUID()));
+            SoundHelper.playAll(getOnlineParticipants(), SoundEvents.TNT_PRIMED, 0.9f, 1.0f);
+            return InteractionResult.SUCCESS;
+        }
+
+        arena.markPlayerPlaced(placePos);
+        return InteractionResult.PASS;
+    }
+
+    public InteractionResult onUseItem(ServerPlayer player, InteractionHand hand) {
+        if (state != State.ACTIVE) {
+            return InteractionResult.PASS;
+        }
+        BedWarsPlayerState pState = playerGameStates.get(player.getUUID());
+        if (pState == null || pState.isPermanentlyEliminated() || pState.isRespawning()) {
+            return InteractionResult.PASS;
+        }
+        ItemStack stack = player.getItemInHand(hand);
+        if (!stack.is(Items.FIRE_CHARGE)) {
+            return InteractionResult.PASS;
+        }
+
+        ServerLevel level = getLevel();
+        if (!player.isCreative()) {
+            stack.shrink(1);
+        }
+
+        Vec3 look = player.getLookAngle().normalize();
+        Vec3 spawnPos = player.getEyePosition().add(look.scale(1.1));
+        LargeFireball fireball = new LargeFireball(level, player, look.scale(1.35), 0) {
+            @Override
+            protected void onHit(HitResult hitResult) {
+                if (!this.level().isClientSide()) {
+                    detonateBedWarsBlast((ServerLevel) this.level(), this.position(), player, 3.1, 4.5, 1.25);
+                    this.discard();
+                }
+            }
+        };
+        fireball.setPos(spawnPos.x, spawnPos.y, spawnPos.z);
+        fireball.setDeltaMovement(look.scale(1.35));
+        fireball.addTag("finlandia_bw_entity");
+        level.addFreshEntity(fireball);
+        SoundHelper.play(player, SoundEvents.GHAST_SHOOT, 0.9f, 1.0f);
+        return InteractionResult.SUCCESS;
+    }
+
+    public boolean onBeforeBlockBreak(ServerPlayer player, BlockPos pos) {
+        if (state != State.ACTIVE) {
+            return false;
+        }
+        BedWarsPlayerState pState = playerGameStates.get(player.getUUID());
+        if (pState == null || pState.isPermanentlyEliminated() || pState.isRespawning()) {
+            return false;
+        }
+
+        // Bed breaking check
+        Optional<BedWarsTeamColor> bedOwnerOpt = arena.getBedOwnerAt(pos);
+        if (bedOwnerOpt.isPresent()) {
+            BedWarsTeamColor bedTeam = bedOwnerOpt.get();
+            if (bedTeam == pState.getTeam()) {
+                player.sendSystemMessage(Component.literal("You can't destroy your own bed!").withStyle(ChatFormatting.RED));
+                SoundHelper.play(player, SoundEvents.VILLAGER_NO, 0.9f, 1.0f);
+                return false;
+            }
+            BedWarsTeamState targetTeamState = teamStates.get(bedTeam);
+            if (!targetTeamState.isBedAlive()) {
+                return false;
+            }
+            destroyBed(bedTeam, player, pState);
+            return false; // We already cleared both bed halves without dropping a bed item
+        }
+
+        if (!arena.isPlayerPlaced(pos)) {
+            player.sendSystemMessage(Component.literal("You can only break blocks placed by a player!").withStyle(ChatFormatting.RED));
+            return false;
+        }
+
+        arena.unmarkPlayerPlaced(pos);
+        return true;
+    }
+
+    public boolean onAllowDamage(ServerPlayer victim, DamageSource source, float amount) {
+        if (state != State.ACTIVE) {
+            return false;
+        }
+        BedWarsPlayerState victimState = playerGameStates.get(victim.getUUID());
+        if (victimState == null || victimState.isPermanentlyEliminated() || victimState.isRespawning()) {
+            return false;
+        }
+        if (victimState.getSpawnProtectTicks() > 0) {
+            return false;
+        }
+
+        ServerPlayer attacker = null;
+        if (source.getEntity() instanceof ServerPlayer sp) {
+            attacker = sp;
+        }
+        if (attacker != null && !attacker.getUUID().equals(victim.getUUID())) {
+            BedWarsPlayerState attackerState = playerGameStates.get(attacker.getUUID());
+            if (attackerState != null) {
+                if (attackerState.getTeam() == victimState.getTeam()) {
+                    return false; // No friendly fire
+                }
+                victimState.recordDamageFrom(attacker.getUUID(), tickCount);
+            }
+        }
+
+        // Intercept lethal damage so the player seamlessly enters Hypixel spectator respawn without vanilla death screen
+        if (amount >= victim.getHealth()) {
+            ServerPlayer credited = attacker != null
+                    ? attacker
+                    : Optional.ofNullable(victimState.getRecentAttacker(tickCount, COMBAT_CREDIT_WINDOW_TICKS))
+                    .map(id -> server.getPlayerList().getPlayer(id))
+                    .orElse(null);
+            handlePlayerDeath(victim, credited, false);
+            return false;
+        }
+        return true;
+    }
+
+    private void destroyBed(BedWarsTeamColor bedTeam, ServerPlayer breaker, BedWarsPlayerState breakerState) {
+        ServerLevel level = getLevel();
+        BedWarsTeamState victimTeam = teamStates.get(bedTeam);
+        victimTeam.setBedAlive(false);
+        breakerState.incrementBedsBroken();
+
+        BedWarsArena.TeamBase base = arena.getBase(bedTeam);
+        level.setBlock(base.bedFootPos(), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+        level.setBlock(base.bedHeadPos(), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+
+        // Broadcast dramatic Hypixel Bed Destruction message + Ender Dragon roar!
+        broadcast(Component.empty());
+        broadcast(Component.literal("BED DESTRUCTION > ").withStyle(ChatFormatting.WHITE, ChatFormatting.BOLD)
+                .append(Component.literal(bedTeam.getDisplayName() + " Bed ").withStyle(bedTeam.getChatColor(), ChatFormatting.BOLD))
+                .append(Component.literal("was destroyed by ").withStyle(ChatFormatting.GRAY))
+                .append(Component.literal(breaker.getName().getString()).withStyle(breakerState.getTeam().getChatColor()))
+                .append(Component.literal("!").withStyle(ChatFormatting.GRAY)));
+        broadcast(Component.empty());
+
+        for (ServerPlayer online : getOnlineParticipants()) {
+            BedWarsPlayerState ps = playerGameStates.get(online.getUUID());
+            if (ps != null && ps.getTeam() == bedTeam) {
+                SoundHelper.sendTitle(
+                        online,
+                        Component.literal("BED DESTROYED!").withStyle(ChatFormatting.RED, ChatFormatting.BOLD),
+                        Component.literal("You will no longer respawn!").withStyle(ChatFormatting.WHITE),
+                        5, 60, 10
+                );
+                SoundHelper.play(online, SoundEvents.ENDER_DRAGON_GROWL, 1.0f, 1.0f);
+            } else {
+                SoundHelper.play(online, SoundEvents.ENDER_DRAGON_GROWL, 0.7f, 1.15f);
+            }
+        }
+    }
+
+    private void handlePlayerDeath(ServerPlayer victim, ServerPlayer killer, boolean voidDeath) {
+        BedWarsPlayerState victimState = playerGameStates.get(victim.getUUID());
+        if (victimState == null || victimState.isPermanentlyEliminated() || victimState.isRespawning()) {
+            return;
+        }
+        BedWarsTeamState victimTeam = teamStates.get(victimState.getTeam());
+        boolean finalKill = !victimTeam.isBedAlive();
+
+        // Transfer held BedWars currencies to killer (exact Hypixel mechanic)
+        if (killer != null && !killer.getUUID().equals(victim.getUUID())) {
+            transferResources(victim, killer);
+            BedWarsPlayerState killerState = playerGameStates.get(killer.getUUID());
+            if (killerState != null) {
+                if (finalKill) {
+                    killerState.incrementFinalKills();
+                } else {
+                    killerState.incrementKills();
+                }
+            }
+            SoundHelper.play(killer, SoundEvents.EXPERIENCE_ORB_PICKUP, 1.0f, finalKill ? 1.8f : 1.3f);
+        }
+
+        // Death broadcast
+        Component msg;
+        if (killer != null && !killer.getUUID().equals(victim.getUUID())) {
+            BedWarsTeamColor killerColor = Optional.ofNullable(playerGameStates.get(killer.getUUID()))
+                    .map(BedWarsPlayerState::getTeam).orElse(BedWarsTeamColor.RED);
+            String verb = voidDeath ? " was knocked into the void by " : " was killed by ";
+            msg = Component.literal(victim.getName().getString()).withStyle(victimState.getTeam().getChatColor())
+                    .append(Component.literal(verb).withStyle(ChatFormatting.GRAY))
+                    .append(Component.literal(killer.getName().getString()).withStyle(killerColor.getChatColor()))
+                    .append(Component.literal(".").withStyle(ChatFormatting.GRAY));
+        } else {
+            String verb = voidDeath ? " fell into the void." : " died.";
+            msg = Component.literal(victim.getName().getString()).withStyle(victimState.getTeam().getChatColor())
+                    .append(Component.literal(verb).withStyle(ChatFormatting.GRAY));
+        }
+        if (finalKill) {
+            msg = msg.copy().append(Component.literal(" FINAL KILL!").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD));
+        }
+        broadcast(msg);
+
+        // Move victim into spectator above the center island
+        victimState.clearRecentAttacker();
+        victimState.downgradeToolsOnDeath();
+        playerStates.prepareClean(victim, GameType.SPECTATOR);
+        Vec3 spectatePos = new Vec3(arena.getCenter().getX() + 0.5, arena.getCenter().getY() + 14.0, arena.getCenter().getZ() + 0.5);
+        victim.teleportTo(getLevel(), spectatePos.x, spectatePos.y, spectatePos.z, Set.of(), 0.0f, 35.0f, true);
+
+        if (finalKill) {
+            victimState.setPermanentlyEliminated(true);
+            SoundHelper.sendTitle(
+                    victim,
+                    Component.literal("YOU DIED!").withStyle(ChatFormatting.RED, ChatFormatting.BOLD),
+                    Component.literal("You have been eliminated!").withStyle(ChatFormatting.GRAY),
+                    5, 60, 15
+            );
+            SoundHelper.playAll(getOnlineParticipants(), SoundEvents.LIGHTNING_BOLT_THUNDER, 0.5f, 1.3f);
+            checkTeamEliminationsAndVictory();
+        } else {
+            victimState.setRespawnTicks(RESPAWN_TICKS);
+            SoundHelper.sendTitle(
+                    victim,
+                    Component.literal("YOU DIED!").withStyle(ChatFormatting.RED, ChatFormatting.BOLD),
+                    Component.literal("You will respawn in ").withStyle(ChatFormatting.YELLOW)
+                            .append(Component.literal("5").withStyle(ChatFormatting.RED, ChatFormatting.BOLD))
+                            .append(Component.literal(" seconds!").withStyle(ChatFormatting.YELLOW)),
+                    0, 25, 0
+            );
+            SoundHelper.play(victim, SoundEvents.PLAYER_HURT, 0.9f, 0.9f);
+        }
+    }
+
+    private void transferResources(ServerPlayer victim, ServerPlayer killer) {
+        for (BedWarsShopCatalog.Currency currency : BedWarsShopCatalog.Currency.values()) {
+            int count = currency.countIn(victim);
+            if (count > 0) {
+                currency.consume(victim, count);
+                killer.getInventory().add(new ItemStack(currency.getItem(), count));
+                killer.sendSystemMessage(Component.literal("+" + count + " " + currency.getDisplayName())
+                        .withStyle(currency.getColor()));
+            }
+        }
+    }
+
+    private void checkTeamEliminationsAndVictory() {
+        List<BedWarsTeamColor> survivingTeams = new ArrayList<>();
+        for (BedWarsTeamColor color : BedWarsTeamColor.values()) {
+            BedWarsTeamState ts = teamStates.get(color);
+            if (ts.isEliminated()) {
+                continue;
+            }
+            int activeMembers = countAliveMembers(color);
+            if (activeMembers <= 0) {
+                ts.setEliminated(true);
+                broadcast(Component.literal("TEAM ELIMINATED > ").withStyle(ChatFormatting.WHITE, ChatFormatting.BOLD)
+                        .append(Component.literal(color.getDisplayName() + " Team ").withStyle(color.getChatColor(), ChatFormatting.BOLD))
+                        .append(Component.literal("has been eliminated!").withStyle(ChatFormatting.RED)));
+            } else {
+                survivingTeams.add(color);
+            }
+        }
+
+        // Only auto-end on victory if the match started with 2+ teams (so solo admin testing doesn't instantly end!)
+        int initialTeamCount = 0;
+        for (BedWarsTeamState ts : teamStates.values()) {
+            if (!ts.getMembers().isEmpty()) {
+                initialTeamCount++;
+            }
+        }
+        if (initialTeamCount >= 2 && survivingTeams.size() == 1) {
+            BedWarsTeamColor winner = survivingTeams.getFirst();
+            concludeMatch(winner, winner.getDisplayName() + " Team wins the game!");
+        } else if (survivingTeams.isEmpty()) {
+            concludeMatch(null, "All teams eliminated!");
+        }
+    }
+
+    private void concludeMatch(BedWarsTeamColor winner, String summary) {
+        if (state == State.ENDING) {
+            return;
+        }
+        state = State.ENDING;
+        endingSecondsRemaining = ENDING_SECONDS;
+
+        broadcast(Component.literal("========================================").withStyle(ChatFormatting.GOLD));
+        if (winner != null) {
+            broadcast(Component.literal("  VICTORY! ").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
+                    .append(Component.literal(winner.getDisplayName() + " Team").withStyle(winner.getChatColor(), ChatFormatting.BOLD))
+                    .append(Component.literal(" wins BedWars!").withStyle(ChatFormatting.YELLOW)));
+        } else {
+            broadcast(Component.literal("  GAME OVER — " + summary).withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD));
+        }
+        broadcast(Component.literal("========================================").withStyle(ChatFormatting.GOLD));
+
+        for (ServerPlayer player : getOnlineParticipants()) {
+            BedWarsPlayerState ps = playerGameStates.get(player.getUUID());
+            boolean won = winner != null && ps != null && ps.getTeam() == winner;
+            SoundHelper.sendTitle(
+                    player,
+                    won ? Component.literal("VICTORY!").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
+                            : Component.literal("GAME OVER!").withStyle(ChatFormatting.RED, ChatFormatting.BOLD),
+                    Component.literal(summary).withStyle(ChatFormatting.YELLOW),
+                    5, 80, 15
+            );
+            SoundHelper.play(player,
+                    won ? SoundEvents.UI_TOAST_CHALLENGE_COMPLETE : SoundEvents.EXPERIENCE_ORB_PICKUP,
+                    0.9f, 1.0f);
+        }
+    }
+
+    /**
+     * Controlled BedWars explosion used by Fireballs and TNT:
+     * destroys ONLY player-placed non-blastproof blocks (never map stone, obsidian, or blast-proof glass!)
+     * and launches nearby players with BedWars knockback.
+     */
+    private void detonateBedWarsBlast(
+            ServerLevel level,
+            Vec3 origin,
+            ServerPlayer sourcePlayer,
+            double radius,
+            double maxDamage,
+            double knockbackStrength
+    ) {
+        level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, origin.x, origin.y, origin.z, 1, 0, 0, 0, 0);
+        SoundHelper.playAll(getOnlineParticipants(), SoundEvents.GENERIC_EXPLODE, 0.8f, 1.0f);
+
+        int r = (int) Math.ceil(radius);
+        BlockPos centerBlock = BlockPos.containing(origin);
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dy = -r; dy <= r; dy++) {
+                for (int dz = -r; dz <= r; dz++) {
+                    BlockPos bp = centerBlock.offset(dx, dy, dz);
+                    if (Vec3.atCenterOf(bp).distanceToSqr(origin) > radius * radius) {
+                        continue;
+                    }
+                    if (!arena.isPlayerPlaced(bp)) {
+                        continue;
+                    }
+                    BlockState bs = level.getBlockState(bp);
+                    if (isBlastProof(bs.getBlock())) {
+                        continue;
+                    }
+                    level.setBlock(bp, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                    arena.unmarkPlayerPlaced(bp);
+                }
+            }
+        }
+
+        // Knockback & moderate splash damage to players within radius
+        double entityRadius = radius + 1.2;
+        for (ServerPlayer player : getOnlineParticipants()) {
+            BedWarsPlayerState ps = playerGameStates.get(player.getUUID());
+            if (ps == null || ps.isPermanentlyEliminated() || ps.isRespawning()) {
+                continue;
+            }
+            double dist = player.position().distanceTo(origin);
+            if (dist <= entityRadius) {
+                double falloff = 1.0 - (dist / entityRadius);
+                Vec3 dir = player.position().add(0, 0.6, 0).subtract(origin);
+                Vec3 push = dir.lengthSqr() > 0.001 ? dir.normalize() : new Vec3(0, 1, 0);
+                player.setDeltaMovement(player.getDeltaMovement().add(
+                        push.x * knockbackStrength * falloff,
+                        Math.max(0.45, push.y * knockbackStrength * falloff + 0.35),
+                        push.z * knockbackStrength * falloff
+                ));
+                player.needsSync = true;
+
+                // Self fireball jump does minimal damage; enemies take splash damage
+                boolean isSelf = sourcePlayer != null && sourcePlayer.getUUID().equals(player.getUUID());
+                float dmg = (float) Math.max(1.0, (isSelf ? maxDamage * 0.35 : maxDamage) * falloff);
+                DamageSource ds = sourcePlayer != null
+                        ? level.damageSources().explosion(sourcePlayer, sourcePlayer)
+                        : level.damageSources().generic();
+                player.hurtServer(level, ds, dmg);
+            }
+        }
+    }
+
+    private static boolean isBlastProof(Block block) {
+        return block == Blocks.OBSIDIAN
+                || block == Blocks.GLASS
+                || Blocks.STAINED_GLASS.asList().contains(block);
+    }
+
+    // --- Reset ---
+
+    public void resetNow() {
+        ServerLevel level = getLevel();
+        despawnManagedEntities(level);
+        BedWarsMapBuilder.resetArenaBlocks(level, arena);
+
+        for (ServerPlayer player : getOnlineParticipants()) {
+            playerStates.restore(player, server);
+        }
+        for (UUID uuid : participants) {
+            if (server.getPlayerList().getPlayer(uuid) == null) {
+                playerStates.discard(uuid);
+            }
+        }
+
+        participants.clear();
+        preferredTeams.clear();
+        playerGameStates.clear();
+        for (BedWarsTeamColor color : BedWarsTeamColor.values()) {
+            teamStates.put(color, new BedWarsTeamState(color));
+        }
+        state = State.WAITING;
+        countdownSeconds = COUNTDOWN_SECONDS;
+        elapsedMatchSeconds = 0;
+        endingSecondsRemaining = 0;
+        diamondTier = 1;
+        emeraldTier = 1;
+        bedsAutoDestroyed = false;
+    }
+
+    // --- HUD Sync Payload Builder ---
+
+    public ServerHudSyncPayload buildHudPayload(ServerPlayer viewer, int totalOnline) {
+        BedWarsPlayerState pState = playerGameStates.get(viewer.getUUID());
+        BedWarsTeamColor viewerTeam = pState != null ? pState.getTeam() : preferredTeams.get(viewer.getUUID());
+
+        String phaseText = switch (state) {
+            case WAITING -> "Waiting (" + participants.size() + "/" + MAX_PLAYERS + ")";
+            case STARTING -> "Starting in " + countdownSeconds + "s";
+            case ACTIVE -> formatClock(elapsedMatchSeconds);
+            case ENDING -> "Match Ended (" + endingSecondsRemaining + "s)";
+        };
+
+        String nextEventText = state == State.ACTIVE ? computeNextEventText() : "";
+        List<ServerHudSyncPayload.TeamStatus> teams = new ArrayList<>();
+        if (state == State.ACTIVE || state == State.ENDING) {
+            for (BedWarsTeamColor color : BedWarsTeamColor.values()) {
+                BedWarsTeamState ts = teamStates.get(color);
+                teams.add(new ServerHudSyncPayload.TeamStatus(
+                        color.getShortLetter(),
+                        color.getDisplayName(),
+                        color.getArgbColor(),
+                        ts.isBedAlive(),
+                        countAliveMembers(color),
+                        ts.isEliminated(),
+                        color == viewerTeam
+                ));
+            }
+        }
+
+        return new ServerHudSyncPayload(
+                FinlandiaMod.SERVER_NAME,
+                FinlandiaMod.getModVersion(),
+                totalOnline,
+                "BED WARS",
+                phaseText,
+                nextEventText,
+                pState != null ? pState.getKills() : 0,
+                pState != null ? pState.getFinalKills() : 0,
+                pState != null ? pState.getBedsBroken() : 0,
+                pState != null ? pState.getRespawnSecondsCeil() : 0,
+                teams
+        );
+    }
+
+    private String computeNextEventText() {
+        if (elapsedMatchSeconds < 360) {
+            return "Diamond II in " + formatClock(360 - elapsedMatchSeconds);
+        }
+        if (elapsedMatchSeconds < 540) {
+            return "Emerald II in " + formatClock(540 - elapsedMatchSeconds);
+        }
+        if (elapsedMatchSeconds < 720) {
+            return "Diamond III in " + formatClock(720 - elapsedMatchSeconds);
+        }
+        if (elapsedMatchSeconds < 900) {
+            return "Emerald III in " + formatClock(900 - elapsedMatchSeconds);
+        }
+        if (elapsedMatchSeconds < 1080) {
+            return "Bed Gone in " + formatClock(1080 - elapsedMatchSeconds);
+        }
+        return "Game End in " + formatClock(Math.max(0, 1320 - elapsedMatchSeconds));
+    }
+
+    private static String formatClock(int totalSeconds) {
+        int m = Math.max(0, totalSeconds) / 60;
+        int s = Math.max(0, totalSeconds) % 60;
+        return String.format("%d:%02d", m, s);
+    }
+
+    // --- Helpers ---
+
+    private int countAliveMembers(BedWarsTeamColor color) {
+        int count = 0;
+        for (UUID uuid : teamStates.get(color).getMembers()) {
+            BedWarsPlayerState ps = playerGameStates.get(uuid);
+            if (ps != null && !ps.isPermanentlyEliminated()) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    public List<ServerPlayer> getOnlineParticipants() {
+        List<ServerPlayer> list = new ArrayList<>(participants.size());
+        for (UUID uuid : participants) {
+            ServerPlayer sp = server.getPlayerList().getPlayer(uuid);
+            if (sp != null) {
+                list.add(sp);
+            }
+        }
+        return list;
+    }
+
+    public List<ServerPlayer> getOnlineTeamMembers(BedWarsTeamColor color) {
+        List<ServerPlayer> list = new ArrayList<>();
+        for (UUID uuid : teamStates.get(color).getMembers()) {
+            ServerPlayer sp = server.getPlayerList().getPlayer(uuid);
+            if (sp != null) {
+                list.add(sp);
+            }
+        }
+        return list;
+    }
+
+    public void broadcast(Component message) {
+        for (ServerPlayer player : getOnlineParticipants()) {
+            player.sendSystemMessage(message);
+        }
+    }
+
+    public void broadcastToTeam(BedWarsTeamColor color, Component message) {
+        for (ServerPlayer player : getOnlineTeamMembers(color)) {
+            player.sendSystemMessage(message);
+        }
+    }
+}

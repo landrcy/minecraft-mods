@@ -1,0 +1,46 @@
+package io.github.landrcy.finlandia.core;
+
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.GameType;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Stores and restores player pre-game snapshots across minigame sessions.
+ */
+public final class PlayerStateStore {
+
+    private final Map<UUID, PlayerSnapshot> snapshots = new HashMap<>();
+
+    public void captureIfAbsent(ServerPlayer player) {
+        snapshots.computeIfAbsent(player.getUUID(), ignored -> PlayerSnapshot.capture(player));
+    }
+
+    public void prepareClean(ServerPlayer player, GameType mode) {
+        player.removeAllEffects();
+        player.getInventory().clearContent();
+        player.setGameMode(mode);
+        player.setHealth(player.getMaxHealth());
+        player.getFoodData().setFoodLevel(20);
+        player.getFoodData().setSaturation(20.0f);
+        player.experienceLevel = 0;
+        player.experienceProgress = 0.0f;
+        player.clearFire();
+        player.fallDistance = 0.0;
+        player.containerMenu.broadcastChanges();
+    }
+
+    public void restore(ServerPlayer player, MinecraftServer server) {
+        PlayerSnapshot snapshot = snapshots.remove(player.getUUID());
+        if (snapshot != null) {
+            snapshot.restoreTo(player, server);
+        }
+    }
+
+    public void discard(UUID uuid) {
+        snapshots.remove(uuid);
+    }
+}
