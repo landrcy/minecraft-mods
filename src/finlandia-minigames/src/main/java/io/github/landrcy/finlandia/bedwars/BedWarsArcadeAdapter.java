@@ -64,9 +64,13 @@ public final class BedWarsArcadeAdapter implements FinlandiaGame {
 
     @Override
     public List<String> menuLore() {
+        String currentSize = manager.getSession(DEFAULT_ARENA)
+                .map(s -> s.getArena().getMapSize().getDisplayName())
+                .orElse(BedWarsMapSize.DEFAULT.getDisplayName());
         return List.of(
                 "Pure Void Dimension (no normal world below!)",
-                "4 Team Stone Islands + Diamond & Emerald Gens",
+                "Map Sizes: Small, Medium & Large (Now: " + currentSize + ")",
+                "Ready-Up Start: 2/3 of players (rounded up)",
                 "Item Shop & Diamond Team Upgrade Villagers"
         );
     }
@@ -109,13 +113,20 @@ public final class BedWarsArcadeAdapter implements FinlandiaGame {
 
     @Override
     public boolean startFromLobby(ServerPlayer starter, MinecraftServer server) {
-        Optional<BedWarsSession> session = manager.getPlayerSession(starter.getUUID());
-        return session.map(s -> manager.forceStart(s.getArena().getName(), server)).orElse(false);
+        return manager.getPlayerSession(starter.getUUID())
+                .map(s -> s.toggleReady(starter))
+                .orElse(false);
     }
 
     @Override
     public void openLobbyConfig(ServerPlayer player) {
         manager.getPlayerSession(player.getUUID()).ifPresent(s -> s.cyclePreferredTeam(player));
+    }
+
+    @Override
+    public void openMapSizeMenu(ServerPlayer player, MinecraftServer server) {
+        manager.getPlayerSession(player.getUUID()).ifPresent(session ->
+                BedWarsMapSizeMenu.open(player, session, server, FinlandiaMod.getArcadeManager()));
     }
 
     @Override

@@ -7,6 +7,7 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 import io.github.landrcy.finlandia.FinlandiaMod;
 import io.github.landrcy.finlandia.bedwars.BedWarsManager;
+import io.github.landrcy.finlandia.bedwars.BedWarsMapSize;
 import io.github.landrcy.finlandia.bedwars.BedWarsSession;
 import io.github.landrcy.finlandia.bedwars.BedWarsTeamColor;
 import io.github.landrcy.finlandia.core.FinlandiaWorlds;
@@ -26,7 +27,7 @@ import java.util.Locale;
 import java.util.Optional;
 
 /**
- * Brigadier commands for {@code /hub}, {@code /lobby}, {@code /menu}, {@code /play}, {@code /bw}, and {@code /finlandia}.
+ * Brigadier commands for {@code /hub}, {@code /lobby}, {@code /menu}, {@code /play}, {@code /ready}, {@code /bw}, and {@code /finlandia}.
  */
 public final class FinlandiaCommands {
 
@@ -66,6 +67,16 @@ public final class FinlandiaCommands {
             return builder.buildFuture();
         };
 
+        SuggestionProvider<CommandSourceStack> mapSizeSuggestions = (ctx, builder) -> {
+            String rem = builder.getRemaining().toLowerCase(Locale.ROOT);
+            for (BedWarsMapSize size : BedWarsMapSize.values()) {
+                if (size.getId().startsWith(rem)) {
+                    builder.suggest(size.getId());
+                }
+            }
+            return builder.buildFuture();
+        };
+
         // /hub and /lobby -> warp to the Finlandia Void Hub + give Nether Star
         Command<CommandSourceStack> hubCmd = ctx -> {
             ServerPlayer player = ctx.getSource().getPlayerOrException();
@@ -89,6 +100,13 @@ public final class FinlandiaCommands {
             return Command.SINGLE_SUCCESS;
         }));
 
+        // /ready -> toggle Ready-Up state in the Bed Wars lobby (2/3 rounded up to start)
+        dispatcher.register(Commands.literal("ready").executes(ctx -> {
+            ServerPlayer player = ctx.getSource().getPlayerOrException();
+            bedWars.toggleReady(player);
+            return Command.SINGLE_SUCCESS;
+        }));
+
         // /play <game> -> warp straight into any minigame's void waiting lobby
         dispatcher.register(Commands.literal("play")
                 .executes(ctx -> {
@@ -106,7 +124,7 @@ public final class FinlandiaCommands {
                         })));
 
         // /bw commands
-        dispatcher.register(buildBedWarsTree("bw", arcade, bedWars, arenaSuggestions, teamSuggestions));
+        dispatcher.register(buildBedWarsTree("bw", arcade, bedWars, arenaSuggestions, teamSuggestions, mapSizeSuggestions));
 
         // /finlandia info + /finlandia bw ... + /finlandia play ... + /finlandia hub + /finlandia stopall
         dispatcher.register(Commands.literal("finlandia")
@@ -143,7 +161,7 @@ public final class FinlandiaCommands {
                                     .withStyle(ChatFormatting.YELLOW), true);
                             return Command.SINGLE_SUCCESS;
                         }))
-                .then(buildBedWarsTree("bw", arcade, bedWars, arenaSuggestions, teamSuggestions)));
+                .then(buildBedWarsTree("bw", arcade, bedWars, arenaSuggestions, teamSuggestions, mapSizeSuggestions)));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> buildBedWarsTree(
@@ -151,8 +169,22 @@ public final class FinlandiaCommands {
             FinlandiaArcadeManager arcade,
             BedWarsManager bedWars,
             SuggestionProvider<CommandSourceStack> arenaSuggestions,
-            SuggestionProvider<CommandSourceStack> teamSuggestions
+            SuggestionProvider<CommandSourceStack> teamSuggestions,
+            SuggestionProvider<CommandSourceStack> mapSizeSuggestions
     ) {
+        Command<CommandSourceStack> sizeHandler = ctx -> {
+            ServerPlayer player = ctx.getSource().getPlayerOrException();
+            String raw = StringArgumentType.getString(ctx, "size");
+            Optional<BedWarsMapSize> sizeOpt = BedWarsMapSize.fromName(raw);
+            if (sizeOpt.isEmpty()) {
+                player.sendSystemMessage(Component.literal("Valid Bed Wars map sizes: small, medium, large")
+                        .withStyle(ChatFormatting.RED));
+                return 0;
+            }
+            bedWars.changeMapSize(player, sizeOpt.get());
+            return Command.SINGLE_SUCCESS;
+        };
+
         return Commands.literal(literal)
                 .executes(ctx -> {
                     ServerPlayer player = ctx.getSource().getPlayerOrException();
@@ -167,15 +199,43 @@ public final class FinlandiaCommands {
                     handleList(ctx.getSource(), bedWars);
                     return Command.SINGLE_SUCCESS;
                 }))
+                .then(Commands.literal("ready").executes(ctx -> {
+                    ServerPlayer player = ctx.getSource().getPlayerOrException();
+                    bedWars.toggleReady(player);
+                    return Command.SINGLE_SUCCESS;
+                }))
+                .then(Commands.literal("size")
+                        .then(Commands.argument("size", StringArgumentType.word())
+                                .suggests(mapSizeSuggestions)
+                                .executes(sizeHandler)))
+                .then(Commands.literal("map")
+                        .then(Commands.argument("size", StringArgumentType.word())
+                                .suggests(mapSizeSuggestions)
+                                .executes(sizeHandler)))
                 .then(Commands.literal("create")
                         .requires(src -> src.permissions().hasPermission(Permissions.COMMANDS_MODERATOR))
                         .then(Commands.argument("arena", StringArgumentType.word())
                                 .executes(ctx -> {
                                     ServerPlayer player = ctx.getSource().getPlayerOrException();
                                     String arenaName = StringArgumentType.getString(ctx, "arena");
-                                    handleCreateVoidArena(player, bedWars, arenaName);
+                                    handleCreateVoidArena(player, bedWars, arenaName, BedWarsMapSize.DEFAULT);
                                     return Command.SINGLE_SUCCESS;
-                                })))
+                                })
+                                .then(Commands.argument("size", StringArgumentType.word())
+                                        .suggests(mapSizeSuggestions)
+                                        .executes(ctx -> {
+                                            ServerPlayer player = ctx.getSource().getPlayerOrException();
+                                            String arenaName = StringArgumentType.getString(ctx, "arena");
+                                            String rawSize = StringArgumentType.getString(ctx, "size");
+                                            Optional<BedWarsMapSize> sizeOpt = BedWarsMapSize.fromName(rawSize);
+                                            if (sizeOpt.isEmpty()) {
+                                                player.sendSystemMessage(Component.literal("Valid Bed Wars map sizes: small, medium, large")
+                                                        .withStyle(ChatFormatting.RED));
+                                                return 0;
+                                            }
+                                            handleCreateVoidArena(player, bedWars, arenaName, sizeOpt.get());
+                                            return Command.SINGLE_SUCCESS;
+                                        }))))
                 .then(Commands.literal("join")
                         .executes(ctx -> {
                             ServerPlayer player = ctx.getSource().getPlayerOrException();
@@ -240,14 +300,21 @@ public final class FinlandiaCommands {
                                 })));
     }
 
-    private static void handleCreateVoidArena(ServerPlayer player, BedWarsManager bedWars, String arenaName) {
+    private static void handleCreateVoidArena(
+            ServerPlayer player,
+            BedWarsManager bedWars,
+            String arenaName,
+            BedWarsMapSize mapSize
+    ) {
         ServerLevel voidLevel = FinlandiaWorlds.getVoidLevel(player.level().getServer());
-        int offset = bedWars.getSessions().size() * 250;
+        int offset = bedWars.getSessions().size() * 320;
         BlockPos center = FinlandiaWorlds.BEDWARS_CENTER.offset(0, 0, offset);
         try {
-            bedWars.createAndBuildArena(voidLevel.getServer(), voidLevel, arenaName, center);
-            player.sendSystemMessage(Component.literal("Built pure-VOID BedWars arena '")
+            bedWars.createAndBuildArena(voidLevel.getServer(), voidLevel, arenaName, center, mapSize);
+            player.sendSystemMessage(Component.literal("Built pure-VOID ")
                     .withStyle(ChatFormatting.GREEN)
+                    .append(Component.literal(mapSize.getDisplayName().toUpperCase()).withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD))
+                    .append(Component.literal(" BedWars arena '").withStyle(ChatFormatting.GREEN))
                     .append(Component.literal(arenaName).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD))
                     .append(Component.literal("' in finlandia:void_arena! Join with /bw join " + arenaName)
                             .withStyle(ChatFormatting.GREEN)));
@@ -266,8 +333,10 @@ public final class FinlandiaCommands {
         for (BedWarsSession session : bedWars.getSessions()) {
             source.sendSuccess(() -> Component.literal("  " + session.getArena().getName() + " ")
                     .withStyle(ChatFormatting.WHITE)
+                    .append(Component.literal("[" + session.getArena().getMapSize().getDisplayName() + "] ").withStyle(ChatFormatting.GOLD))
                     .append(Component.literal("[" + session.getState().name() + "] ").withStyle(ChatFormatting.AQUA))
-                    .append(Component.literal("(" + session.getParticipantCount() + "/16 players)").withStyle(ChatFormatting.GRAY)), false);
+                    .append(Component.literal("(" + session.getParticipantCount() + "/16 players, "
+                            + session.getReadyCount() + "/" + session.getRequiredReadyCount() + " ready)").withStyle(ChatFormatting.GRAY)), false);
         }
     }
 
@@ -285,7 +354,7 @@ public final class FinlandiaCommands {
             names.append(g.displayName());
         }
         source.sendSuccess(() -> Component.literal("Games (" + arcade.getGames().size() + "): " + names).withStyle(ChatFormatting.GRAY), false);
-        source.sendSuccess(() -> Component.literal("Commands: /hub | /menu | /play <game> | /leave | /bw | /finlandia star")
+        source.sendSuccess(() -> Component.literal("Commands: /hub | /menu | /play <game> | /ready | /bw size <small|medium|large> | /leave")
                 .withStyle(ChatFormatting.YELLOW), false);
     }
 
@@ -295,6 +364,10 @@ public final class FinlandiaCommands {
                 .append(Component.literal(" - Warp to the floating void Hub with ★ Game Selector").withStyle(ChatFormatting.GRAY)), false);
         source.sendSuccess(() -> Component.literal("  /menu (or /play <game>)").withStyle(ChatFormatting.YELLOW)
                 .append(Component.literal(" - Open the Game Selector menu").withStyle(ChatFormatting.GRAY)), false);
+        source.sendSuccess(() -> Component.literal("  /ready (or /bw ready)").withStyle(ChatFormatting.YELLOW)
+                .append(Component.literal(" - Toggle Ready in Bed Wars lobby (2/3 rounded up to start)").withStyle(ChatFormatting.GRAY)), false);
+        source.sendSuccess(() -> Component.literal("  /bw size <small|medium|large>").withStyle(ChatFormatting.YELLOW)
+                .append(Component.literal(" - Pick Small, Medium, or Large Bed Wars arena").withStyle(ChatFormatting.GRAY)), false);
         source.sendSuccess(() -> Component.literal("  /leave").withStyle(ChatFormatting.YELLOW)
                 .append(Component.literal(" - Exit your current minigame or real map cleanly").withStyle(ChatFormatting.GRAY)), false);
         source.sendSuccess(() -> Component.literal("  /bw").withStyle(ChatFormatting.YELLOW)

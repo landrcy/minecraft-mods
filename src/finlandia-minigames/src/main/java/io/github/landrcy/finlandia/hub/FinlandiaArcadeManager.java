@@ -234,8 +234,16 @@ public final class FinlandiaArcadeManager {
                     if (game != null && game.startFromLobby(player, server)) {
                         syncHudToAll(server);
                     } else {
-                        player.sendSystemMessage(Component.literal("Match is already starting or running!")
+                        player.sendSystemMessage(Component.literal("Match is already running!")
                                 .withStyle(ChatFormatting.YELLOW));
+                    }
+                    return InteractionResult.SUCCESS;
+                }
+                case HubItems.ID_MAP_SIZE -> {
+                    FinlandiaGame game = resolveGameFor(player.getUUID());
+                    if (game != null) {
+                        game.openMapSizeMenu(player, server);
+                        SoundHelper.play(player, SoundEvents.UI_BUTTON_CLICK, 0.8f, 1.25f);
                     }
                     return InteractionResult.SUCCESS;
                 }

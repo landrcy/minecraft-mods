@@ -22,6 +22,7 @@ public final class HubItems {
     public static final String TAG_KEY = "finlandia_item";
     public static final String ID_GAME_MENU = "game_menu";
     public static final String ID_START_GAME = "start_game";
+    public static final String ID_MAP_SIZE = "map_size";
     public static final String ID_GAME_CONFIG = "game_config";
     public static final String ID_RETURN_HUB = "return_hub";
 
@@ -48,6 +49,45 @@ public final class HubItems {
                         .append(Component.literal(" (Right Click)").withStyle(s -> s.withItalic(false).withColor(ChatFormatting.GRAY))),
                 List.of(
                         Component.literal("Right-click this star to launch the match!").withStyle(s -> s.withItalic(false).withColor(ChatFormatting.YELLOW))
+                )
+        );
+    }
+
+    public static ItemStack createReadyStar(boolean isReady) {
+        ItemStack star = tagged(
+                Items.NETHER_STAR,
+                ID_START_GAME,
+                isReady
+                        ? Component.literal("✔ READY! ★").withStyle(s -> s.withItalic(false).withColor(ChatFormatting.GREEN).withBold(true))
+                                .append(Component.literal(" (Click to Unready)").withStyle(s -> s.withItalic(false).withColor(ChatFormatting.GRAY)))
+                        : Component.literal("★ Ready Up").withStyle(s -> s.withItalic(false).withColor(ChatFormatting.YELLOW).withBold(true))
+                                .append(Component.literal(" (Right Click)").withStyle(s -> s.withItalic(false).withColor(ChatFormatting.GRAY))),
+                List.of(
+                        Component.literal(isReady
+                                ? "You are READY! Waiting for 2/3 of players (rounded up)."
+                                : "Right-click (or /ready) to ready up!").withStyle(s -> s.withItalic(false).withColor(isReady ? ChatFormatting.GREEN : ChatFormatting.YELLOW)),
+                        Component.literal("Match starts once 2/3 of players (rounded up) are ready.")
+                                .withStyle(s -> s.withItalic(false).withColor(ChatFormatting.GRAY))
+                )
+        );
+        if (isReady) {
+            star.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
+        }
+        return star;
+    }
+
+    public static ItemStack createMapSizeItem(io.github.landrcy.finlandia.bedwars.BedWarsMapSize size) {
+        return tagged(
+                Items.MAP,
+                ID_MAP_SIZE,
+                Component.literal("Map Size: ").withStyle(s -> s.withItalic(false).withColor(ChatFormatting.AQUA).withBold(true))
+                        .append(Component.literal(size.getDisplayName()).withStyle(s -> s.withItalic(false).withColor(ChatFormatting.GOLD).withBold(true)))
+                        .append(Component.literal(" (Right Click)").withStyle(s -> s.withItalic(false).withColor(ChatFormatting.GRAY))),
+                List.of(
+                        Component.literal("Choose Small, Medium, or Large Bed Wars map!")
+                                .withStyle(s -> s.withItalic(false).withColor(ChatFormatting.GRAY)),
+                        Component.literal("Current: " + size.getDisplayName() + " (" + size.getArenaDiameter() + "x" + size.getArenaDiameter() + ")")
+                                .withStyle(s -> s.withItalic(false).withColor(ChatFormatting.YELLOW))
                 )
         );
     }
@@ -86,6 +126,33 @@ public final class HubItems {
         }
         player.getInventory().setItem(4, createGameMenuStar());
         player.getInventory().setItem(8, createReturnHubBed());
+        player.containerMenu.broadcastChanges();
+    }
+
+    public static void giveBedWarsLobbyHotbar(
+            ServerPlayer player,
+            boolean isReady,
+            io.github.landrcy.finlandia.bedwars.BedWarsMapSize mapSize
+    ) {
+        player.getInventory().clearContent();
+        player.getInventory().setItem(0, createReadyStar(isReady));
+        player.getInventory().setItem(1, createMapSizeItem(mapSize));
+        player.getInventory().setItem(2, createConfigItem(
+                Items.WOOL.red(), "Choose Team", "Right-click to cycle Red / Blue / Green / Yellow"));
+        player.getInventory().setItem(4, createGameMenuStar());
+        player.getInventory().setItem(8, createReturnHubBed());
+        player.containerMenu.broadcastChanges();
+    }
+
+    public static void replaceHubItem(ServerPlayer player, String itemId, int fallbackSlot, ItemStack replacement) {
+        for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+            if (itemId.equals(getItemId(player.getInventory().getItem(i)))) {
+                player.getInventory().setItem(i, replacement);
+                player.containerMenu.broadcastChanges();
+                return;
+            }
+        }
+        player.getInventory().setItem(fallbackSlot, replacement);
         player.containerMenu.broadcastChanges();
     }
 

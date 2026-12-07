@@ -35,11 +35,21 @@ public final class BedWarsManager {
     private long serverTick = 0L;
 
     public BedWarsSession createAndBuildArena(MinecraftServer server, ServerLevel level, String rawName, BlockPos center) {
+        return createAndBuildArena(server, level, rawName, center, BedWarsMapSize.DEFAULT);
+    }
+
+    public BedWarsSession createAndBuildArena(
+            MinecraftServer server,
+            ServerLevel level,
+            String rawName,
+            BlockPos center,
+            BedWarsMapSize mapSize
+    ) {
         String name = normalize(rawName);
         if (sessionsByArena.containsKey(name)) {
             throw new IllegalStateException("BedWars arena '" + name + "' already exists!");
         }
-        BedWarsArena arena = BedWarsMapBuilder.buildArena(level, name, center);
+        BedWarsArena arena = BedWarsMapBuilder.buildArena(level, name, center, mapSize);
         BedWarsSession session = new BedWarsSession(server, arena, playerStates);
         sessionsByArena.put(name, session);
         return session;
@@ -79,6 +89,37 @@ public final class BedWarsManager {
             syncHudToAll(player.level().getServer());
         }
         return true;
+    }
+
+    public boolean toggleReady(ServerPlayer player) {
+        BedWarsSession session = sessionByPlayer.get(player.getUUID());
+        if (session == null) {
+            player.sendSystemMessage(Component.literal("Join a BedWars lobby first (/bw) to ready up!")
+                    .withStyle(ChatFormatting.RED));
+            return false;
+        }
+        boolean handled = session.toggleReady(player);
+        if (handled && player.level().getServer() != null) {
+            syncHudToAll(player.level().getServer());
+        }
+        return handled;
+    }
+
+    public boolean changeMapSize(ServerPlayer player, BedWarsMapSize newSize) {
+        BedWarsSession session = sessionByPlayer.get(player.getUUID());
+        if (session == null) {
+            session = sessionsByArena.get(normalize(BedWarsArcadeAdapter.DEFAULT_ARENA));
+        }
+        if (session == null) {
+            player.sendSystemMessage(Component.literal("Join BedWars first (/bw) to change the map size!")
+                    .withStyle(ChatFormatting.RED));
+            return false;
+        }
+        boolean changed = session.changeMapSize(player, newSize);
+        if (changed && player.level().getServer() != null) {
+            syncHudToAll(player.level().getServer());
+        }
+        return changed;
     }
 
     public boolean selectTeam(ServerPlayer player, BedWarsTeamColor color) {

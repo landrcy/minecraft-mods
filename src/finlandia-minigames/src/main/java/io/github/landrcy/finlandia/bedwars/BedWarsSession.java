@@ -80,7 +80,6 @@ public final class BedWarsSession {
 
     private record TrackedTnt(UUID entityUuid, UUID placerUuid) {}
 
-    private static final int AUTO_START_MIN_PLAYERS = 2;
     private static final int MAX_PLAYERS = 16;
     private static final int COUNTDOWN_SECONDS = 10;
     private static final int RESPAWN_TICKS = 5 * 20;
@@ -89,11 +88,12 @@ public final class BedWarsSession {
     private static final long FIREBALL_COOLDOWN_TICKS = 8L;
 
     private final MinecraftServer server;
-    private final BedWarsArena arena;
+    private BedWarsArena arena;
     private final PlayerStateStore playerStates;
 
     private State state = State.WAITING;
     private final Set<UUID> participants = new LinkedHashSet<>();
+    private final Set<UUID> readyPlayers = new LinkedHashSet<>();
     private final Map<UUID, BedWarsTeamColor> preferredTeams = new HashMap<>();
     private final Map<BedWarsTeamColor, BedWarsTeamState> teamStates = new EnumMap<>(BedWarsTeamColor.class);
     private final Map<UUID, BedWarsPlayerState> playerGameStates = new LinkedHashMap<>();
@@ -122,6 +122,17 @@ public final class BedWarsSession {
         }
     }
 
+    /**
+     * Exact integer ceiling of two-thirds of {@code totalPlayers}: {@code ceil(2n / 3)}.
+     * Examples: 1->1, 2->2, 3->2, 4->3, 5->4, 6->4, 7->5, 8->6, 9->6, 16->11.
+     */
+    public static int requiredReadyCount(int totalPlayers) {
+        if (totalPlayers <= 0) {
+            return 1;
+        }
+        return (2 * totalPlayers + 2) / 3;
+    }
+
     public BedWarsArena getArena() {
         return arena;
     }
@@ -136,6 +147,18 @@ public final class BedWarsSession {
 
     public boolean isParticipant(UUID uuid) {
         return participants.contains(uuid);
+    }
+
+    public boolean isReady(UUID uuid) {
+        return readyPlayers.contains(uuid);
+    }
+
+    public int getReadyCount() {
+        return readyPlayers.size();
+    }
+
+    public int getRequiredReadyCount() {
+        return requiredReadyCount(participants.size());
     }
 
     public boolean isGhost(UUID uuid) {
@@ -159,7 +182,7 @@ public final class BedWarsSession {
         return Optional.ofNullable(playerGameStates.get(uuid));
     }
 
-    // --- Joining, Team Preference, Leaving ---
+    // --- Joining, Ready-Up, Map Size, Team Preference, Leaving ---
 
     public boolean join(ServerPlayer player) {
         if (state != State.WAITING && state != State.STARTING) {
@@ -181,24 +204,146 @@ public final class BedWarsSession {
         player.teleportTo(getLevel(), lobby.x, lobby.y, lobby.z, Set.of(), 0.0f, 0.0f, true);
 
         participants.add(player.getUUID());
-        io.github.landrcy.finlandia.hub.HubItems.giveWaitingLobbyHotbar(
-                player,
-                "Bed Wars",
-                io.github.landrcy.finlandia.hub.HubItems.createConfigItem(
-                        Items.WOOL.red(), "Choose Team", "Right-click to cycle Red / Blue / Green / Yellow")
-        );
+        readyPlayers.remove(player.getUUID());
+        io.github.landrcy.finlandia.hub.HubItems.giveBedWarsLobbyHotbar(player, false, arena.getMapSize());
         SoundHelper.play(player, SoundEvents.EXPERIENCE_ORB_PICKUP, 0.8f, 1.2f);
+        int req = getRequiredReadyCount();
         broadcast(Component.literal(player.getName().getString()).withStyle(ChatFormatting.AQUA)
                 .append(Component.literal(" joined BedWars! ").withStyle(ChatFormatting.GRAY))
-                .append(Component.literal("(" + participants.size() + "/" + MAX_PLAYERS + ")").withStyle(ChatFormatting.YELLOW)));
-        player.sendSystemMessage(Component.literal("Right-click the ").withStyle(ChatFormatting.GRAY)
-                .append(Component.literal("★ Start Bed Wars").withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD))
-                .append(Component.literal(" star to begin!").withStyle(ChatFormatting.GRAY)));
+                .append(Component.literal("(" + participants.size() + "/" + MAX_PLAYERS + " • Ready: "
+                        + readyPlayers.size() + "/" + req + ")").withStyle(ChatFormatting.YELLOW)));
+        player.sendSystemMessage(Component.literal("Map Size: ").withStyle(ChatFormatting.GRAY)
+                .append(Component.literal(arena.getMapSize().getDisplayName()).withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD))
+                .append(Component.literal(" — Right-click ").withStyle(ChatFormatting.GRAY))
+                .append(Component.literal("★ Ready Up").withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD))
+                .append(Component.literal(" (or /ready) when ready! Need ").withStyle(ChatFormatting.GRAY))
+                .append(Component.literal(req + "/" + participants.size()).withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD))
+                .append(Component.literal(" players ready (2/3 rounded up).").withStyle(ChatFormatting.GRAY)));
 
-        if (state == State.WAITING && participants.size() >= AUTO_START_MIN_PLAYERS) {
-            beginCountdown();
-        }
+        evaluateReadyCountdown();
         return true;
+    }
+
+    /**
+     * Toggles a waiting-lobby player's Ready status and starts or cancels the match countdown
+     * according to the 2/3 rounded-up ready threshold.
+     */
+    public boolean toggleReady(ServerPlayer player) {
+        UUID uuid = player.getUUID();
+        if (!participants.contains(uuid)) {
+            return false;
+        }
+        if (state != State.WAITING && state != State.STARTING) {
+            return false;
+        }
+
+        boolean nowReady;
+        if (readyPlayers.contains(uuid)) {
+            readyPlayers.remove(uuid);
+            nowReady = false;
+        } else {
+            readyPlayers.add(uuid);
+            nowReady = true;
+        }
+
+        io.github.landrcy.finlandia.hub.HubItems.replaceHubItem(
+                player,
+                io.github.landrcy.finlandia.hub.HubItems.ID_START_GAME,
+                0,
+                io.github.landrcy.finlandia.hub.HubItems.createReadyStar(nowReady)
+        );
+
+        int ready = readyPlayers.size();
+        int total = participants.size();
+        int req = requiredReadyCount(total);
+
+        if (nowReady) {
+            SoundHelper.play(player, SoundEvents.EXPERIENCE_ORB_PICKUP, 0.9f, 1.35f);
+            broadcast(Component.literal("✔ ").withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD)
+                    .append(Component.literal(player.getName().getString()).withStyle(ChatFormatting.AQUA))
+                    .append(Component.literal(" is READY! ").withStyle(ChatFormatting.GREEN))
+                    .append(Component.literal("(" + ready + "/" + total + " ready — need " + req + ")").withStyle(ChatFormatting.YELLOW)));
+        } else {
+            SoundHelper.play(player, SoundEvents.UI_BUTTON_CLICK, 0.8f, 0.75f);
+            broadcast(Component.literal("✗ ").withStyle(ChatFormatting.RED, ChatFormatting.BOLD)
+                    .append(Component.literal(player.getName().getString()).withStyle(ChatFormatting.GRAY))
+                    .append(Component.literal(" is no longer ready. ").withStyle(ChatFormatting.GRAY))
+                    .append(Component.literal("(" + ready + "/" + total + " ready — need " + req + ")").withStyle(ChatFormatting.YELLOW)));
+        }
+
+        evaluateReadyCountdown();
+        return true;
+    }
+
+    /**
+     * Rebuilds the Bed Wars arena in-place to {@code newSize} (Small, Medium, or Large) while in lobby.
+     */
+    public boolean changeMapSize(ServerPlayer requester, BedWarsMapSize newSize) {
+        if (newSize == null) {
+            return false;
+        }
+        if (state != State.WAITING && state != State.STARTING) {
+            if (requester != null) {
+                requester.sendSystemMessage(Component.literal("You can only change the Bed Wars map size before the match starts!")
+                        .withStyle(ChatFormatting.RED));
+            }
+            return false;
+        }
+        if (arena.getMapSize() == newSize) {
+            if (requester != null) {
+                requester.sendSystemMessage(Component.literal("The Bed Wars map is already set to ")
+                        .withStyle(ChatFormatting.YELLOW)
+                        .append(Component.literal(newSize.getDisplayName()).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD))
+                        .append(Component.literal("!").withStyle(ChatFormatting.YELLOW)));
+            }
+            return false;
+        }
+
+        ServerLevel level = getLevel();
+        despawnManagedEntities(level);
+        BedWarsMapBuilder.clearFullArenaBox(level, arena);
+        this.arena = BedWarsMapBuilder.buildArena(level, arena.getName(), arena.getCenter(), newSize);
+
+        Vec3 newLobby = arena.getLobbySpawn();
+        for (ServerPlayer sp : getOnlineParticipants()) {
+            sp.teleportTo(level, newLobby.x, newLobby.y, newLobby.z, Set.of(), 0.0f, 0.0f, true);
+            io.github.landrcy.finlandia.hub.HubItems.replaceHubItem(
+                    sp,
+                    io.github.landrcy.finlandia.hub.HubItems.ID_MAP_SIZE,
+                    1,
+                    io.github.landrcy.finlandia.hub.HubItems.createMapSizeItem(newSize)
+            );
+        }
+
+        String actor = requester != null ? requester.getName().getString() : "Server";
+        broadcast(Component.literal(actor).withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD)
+                .append(Component.literal(" switched the Bed Wars map to ").withStyle(ChatFormatting.GRAY))
+                .append(Component.literal(newSize.getDisplayName().toUpperCase()).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD))
+                .append(Component.literal(" (" + newSize.getArenaDiameter() + "x" + newSize.getArenaDiameter() + ")!").withStyle(ChatFormatting.YELLOW)));
+        SoundHelper.playAll(getOnlineParticipants(), SoundEvents.EXPERIENCE_ORB_PICKUP, 0.9f, 1.2f);
+        return true;
+    }
+
+    private void evaluateReadyCountdown() {
+        if (state != State.WAITING && state != State.STARTING) {
+            return;
+        }
+        int total = participants.size();
+        int ready = readyPlayers.size();
+        int req = requiredReadyCount(total);
+
+        if (state == State.WAITING && total > 0 && ready >= req) {
+            beginCountdown();
+        } else if (state == State.STARTING && (total == 0 || ready < req)) {
+            state = State.WAITING;
+            countdownSeconds = COUNTDOWN_SECONDS;
+            if (total > 0) {
+                broadcast(Component.literal("Countdown paused — ").withStyle(ChatFormatting.RED)
+                        .append(Component.literal(ready + "/" + total + " ready").withStyle(ChatFormatting.YELLOW))
+                        .append(Component.literal(" (need " + req + " ready to start).").withStyle(ChatFormatting.RED)));
+                SoundHelper.playAll(getOnlineParticipants(), SoundEvents.VILLAGER_NO, 0.8f, 1.0f);
+            }
+        }
     }
 
     public void cyclePreferredTeam(ServerPlayer player) {
@@ -228,6 +373,7 @@ public final class BedWarsSession {
         if (!participants.remove(uuid)) {
             return;
         }
+        readyPlayers.remove(uuid);
         preferredTeams.remove(uuid);
 
         BedWarsPlayerState pState = playerGameStates.remove(uuid);
@@ -245,11 +391,8 @@ public final class BedWarsSession {
                     .append(Component.literal(" left BedWars.").withStyle(ChatFormatting.DARK_GRAY)));
         }
 
-        if (state == State.STARTING && participants.size() < AUTO_START_MIN_PLAYERS) {
-            state = State.WAITING;
-            countdownSeconds = COUNTDOWN_SECONDS;
-            broadcast(Component.literal("Countdown cancelled — waiting for more players.").withStyle(ChatFormatting.RED));
-            SoundHelper.playAll(getOnlineParticipants(), SoundEvents.VILLAGER_NO, 0.8f, 1.0f);
+        if (state == State.WAITING || state == State.STARTING) {
+            evaluateReadyCountdown();
         } else if (state == State.ACTIVE) {
             if (participants.isEmpty()) {
                 resetNow();
@@ -278,9 +421,9 @@ public final class BedWarsSession {
     private void beginCountdown() {
         state = State.STARTING;
         countdownSeconds = COUNTDOWN_SECONDS;
-        broadcast(Component.literal("Game starting in ").withStyle(ChatFormatting.YELLOW)
+        broadcast(Component.literal("Enough players ready! Game starting in ").withStyle(ChatFormatting.GREEN)
                 .append(Component.literal(countdownSeconds + "s").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD))
-                .append(Component.literal("!").withStyle(ChatFormatting.YELLOW)));
+                .append(Component.literal("!").withStyle(ChatFormatting.GREEN)));
         SoundHelper.playAll(getOnlineParticipants(), SoundEvents.NOTE_BLOCK_PLING, 0.8f, 1.0f);
     }
 
@@ -289,6 +432,7 @@ public final class BedWarsSession {
     private void startMatch() {
         ServerLevel level = getLevel();
         state = State.ACTIVE;
+        readyPlayers.clear();
         elapsedMatchSeconds = 0;
         diamondTier = 1;
         emeraldTier = 1;
@@ -327,7 +471,7 @@ public final class BedWarsSession {
         }
 
         // Empty teams start with no bed & eliminated so victory logic works cleanly for 2, 3, or 4 teams
-        BedWarsMapBuilder.clearWaitingLobby(level, arena.getCenter());
+        BedWarsMapBuilder.clearWaitingLobby(level, arena.getCenter(), arena.getMapSize());
         BedWarsMapBuilder.restoreBeds(level, arena);
 
         for (BedWarsTeamColor color : BedWarsTeamColor.values()) {
@@ -354,14 +498,14 @@ public final class BedWarsSession {
             SoundHelper.sendTitle(
                     player,
                     Component.literal("BED WARS").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
-                    Component.literal("Protect your bed and destroy enemy beds!").withStyle(ChatFormatting.YELLOW),
+                    Component.literal(arena.getMapSize().getDisplayName() + " Map — Protect your bed!").withStyle(ChatFormatting.YELLOW),
                     5, 45, 10
             );
             SoundHelper.play(player, SoundEvents.PLAYER_LEVELUP, 0.9f, 1.1f);
         }
 
         broadcast(Component.literal("========================================").withStyle(ChatFormatting.GREEN));
-        broadcast(Component.literal("  BED WARS").withStyle(ChatFormatting.WHITE, ChatFormatting.BOLD));
+        broadcast(Component.literal("  BED WARS — " + arena.getMapSize().getDisplayName().toUpperCase() + " MAP").withStyle(ChatFormatting.WHITE, ChatFormatting.BOLD));
         broadcast(Component.literal("  Protect your bed and destroy enemy beds!").withStyle(ChatFormatting.YELLOW));
         broadcast(Component.literal("  Upgrade yourself and your team at the Villagers!").withStyle(ChatFormatting.YELLOW));
         broadcast(Component.literal("========================================").withStyle(ChatFormatting.GREEN));
@@ -464,7 +608,7 @@ public final class BedWarsSession {
 
         // Sweep any stray dropped resources or BedWars-tagged entities inside the Nothing Block shell
         BlockPos c = arena.getCenter();
-        int sweepR = BedWarsArena.BORDER_RADIUS + 2;
+        int sweepR = arena.getMapSize().getBorderRadius() + 2;
         AABB box = new AABB(
                 c.getX() - sweepR,
                 arena.getBorderMinY() - 2,
@@ -666,10 +810,11 @@ public final class BedWarsSession {
     }
 
     private void keepLobbyPlayersHealthy() {
+        int minLobbyY = arena.getCenter().getY() + arena.getMapSize().getLobbyOffsetY() - 5;
         for (ServerPlayer player : getOnlineParticipants()) {
             player.getFoodData().setFoodLevel(20);
             player.setHealth(player.getMaxHealth());
-            if (player.getY() < arena.getCenter().getY() + BedWarsArena.LOBBY_OFFSET_Y - 5) {
+            if (player.getY() < minLobbyY) {
                 Vec3 lobby = arena.getLobbySpawn();
                 player.teleportTo(getLevel(), lobby.x, lobby.y, lobby.z, Set.of(), 0.0f, 0.0f, true);
             }
@@ -777,6 +922,8 @@ public final class BedWarsSession {
     }
 
     private void tickBaseEffectsAndTraps() {
+        double healRadiusSq = arena.getMapSize().getHealPoolRadius() * arena.getMapSize().getHealPoolRadius();
+        double trapRadiusSq = arena.getMapSize().getTrapTriggerRadius() * arena.getMapSize().getTrapTriggerRadius();
         for (BedWarsTeamColor color : BedWarsTeamColor.values()) {
             BedWarsTeamState tState = teamStates.get(color);
             if (tState.isEliminated()) {
@@ -793,7 +940,7 @@ public final class BedWarsSession {
                     continue;
                 }
                 applyHasteEffect(mate, tState);
-                if (tState.hasHealPool() && mate.position().distanceToSqr(basePos) <= 11.0 * 11.0) {
+                if (tState.hasHealPool() && mate.position().distanceToSqr(basePos) <= healRadiusSq) {
                     mate.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 60, 0, true, false));
                 }
             }
@@ -807,7 +954,7 @@ public final class BedWarsSession {
                             || otherPs.isPermanentlyEliminated() || otherPs.isRespawning()) {
                         continue;
                     }
-                    if (other.position().distanceToSqr(bedCenter) <= 9.0 * 9.0) {
+                    if (other.position().distanceToSqr(bedCenter) <= trapRadiusSq) {
                         BedWarsTeamState.TrapType triggered = tState.pollTrap();
                         if (triggered != null) {
                             tState.setTrapCooldownTicks(30 * 20);
@@ -1558,6 +1705,7 @@ public final class BedWarsSession {
         }
 
         participants.clear();
+        readyPlayers.clear();
         preferredTeams.clear();
         playerGameStates.clear();
         lastFireballTick.clear();
@@ -1603,9 +1751,22 @@ public final class BedWarsSession {
             }
         }
 
-        List<String> extra = state == State.WAITING
-                ? List.of("§aRight-click ★ Start Star!", viewerTeam != null ? "§7Team: §f" + viewerTeam.getDisplayName() : "§7Team: §fAuto")
-                : List.of();
+        List<String> extra;
+        if (state == State.WAITING || state == State.STARTING) {
+            int ready = readyPlayers.size();
+            int req = getRequiredReadyCount();
+            boolean viewerReady = readyPlayers.contains(viewer.getUUID());
+            String readyLine = viewerReady
+                    ? "§a✔ Ready: §f" + ready + "/" + req + " §7(2/3)"
+                    : "§e★ Ready: §f" + ready + "/" + req + " §7(Click ★)";
+            extra = List.of(
+                    readyLine,
+                    "§7Map: §b" + arena.getMapSize().getDisplayName(),
+                    viewerTeam != null ? "§7Team: §f" + viewerTeam.getDisplayName() : "§7Team: §fAuto"
+            );
+        } else {
+            extra = List.of();
+        }
 
         return new ServerHudSyncPayload(
                 FinlandiaMod.SERVER_NAME,

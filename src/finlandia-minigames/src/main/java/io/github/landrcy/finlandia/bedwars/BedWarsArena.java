@@ -20,17 +20,6 @@ import java.util.Set;
  */
 public final class BedWarsArena {
 
-    public static final int ISLAND_DISTANCE = 40;
-    public static final int DIAMOND_DISTANCE = 27;
-    public static final int BORDER_RADIUS = 56;
-    public static final int BORDER_MIN_Y_OFFSET = -22;
-    public static final int BORDER_MAX_Y_OFFSET = 44;
-    public static final int MAX_BUILD_RADIUS = 54;
-    public static final int MIN_BUILD_OFFSET_Y = -12;
-    public static final int MAX_BUILD_OFFSET_Y = 28;
-    public static final int VOID_OFFSET_Y = -22;
-    public static final int LOBBY_OFFSET_Y = 34;
-
     public static final double SPAWN_PROTECT_RADIUS_SQ = 4.5 * 4.5;
     public static final double FORGE_PROTECT_RADIUS_SQ = 3.5 * 3.5;
     public static final double VILLAGER_PROTECT_RADIUS_SQ = 3.5 * 3.5;
@@ -53,6 +42,7 @@ public final class BedWarsArena {
 
     private final String name;
     private final ResourceKey<Level> dimension;
+    private final BedWarsMapSize mapSize;
     private final BlockPos center;
     private final Vec3 lobbySpawn;
     private final Map<BedWarsTeamColor, TeamBase> bases;
@@ -69,8 +59,22 @@ public final class BedWarsArena {
             List<BlockPos> diamondGenerators,
             List<BlockPos> emeraldGenerators
     ) {
+        this(name, dimension, BedWarsMapSize.DEFAULT, center, lobbySpawn, bases, diamondGenerators, emeraldGenerators);
+    }
+
+    public BedWarsArena(
+            String name,
+            ResourceKey<Level> dimension,
+            BedWarsMapSize mapSize,
+            BlockPos center,
+            Vec3 lobbySpawn,
+            Map<BedWarsTeamColor, TeamBase> bases,
+            List<BlockPos> diamondGenerators,
+            List<BlockPos> emeraldGenerators
+    ) {
         this.name = name;
         this.dimension = dimension;
+        this.mapSize = mapSize == null ? BedWarsMapSize.DEFAULT : mapSize;
         this.center = center.immutable();
         this.lobbySpawn = lobbySpawn;
         this.bases = new EnumMap<>(bases);
@@ -86,6 +90,10 @@ public final class BedWarsArena {
         return dimension;
     }
 
+    public BedWarsMapSize getMapSize() {
+        return mapSize;
+    }
+
     public BlockPos getCenter() {
         return center;
     }
@@ -95,31 +103,31 @@ public final class BedWarsArena {
     }
 
     public int getVoidY() {
-        return center.getY() + VOID_OFFSET_Y;
+        return center.getY() + mapSize.getVoidOffsetY();
     }
 
     public int getBorderMinX() {
-        return center.getX() - BORDER_RADIUS;
+        return center.getX() - mapSize.getBorderRadius();
     }
 
     public int getBorderMaxX() {
-        return center.getX() + BORDER_RADIUS;
+        return center.getX() + mapSize.getBorderRadius();
     }
 
     public int getBorderMinY() {
-        return center.getY() + BORDER_MIN_Y_OFFSET;
+        return center.getY() + mapSize.getBorderMinYOffset();
     }
 
     public int getBorderMaxY() {
-        return center.getY() + BORDER_MAX_Y_OFFSET;
+        return center.getY() + mapSize.getBorderMaxYOffset();
     }
 
     public int getBorderMinZ() {
-        return center.getZ() - BORDER_RADIUS;
+        return center.getZ() - mapSize.getBorderRadius();
     }
 
     public int getBorderMaxZ() {
-        return center.getZ() + BORDER_RADIUS;
+        return center.getZ() + mapSize.getBorderRadius();
     }
 
     /** Returns true if {@code pos} lies on the hollow 6-sided Nothing Block border shell. */
@@ -144,11 +152,15 @@ public final class BedWarsArena {
     }
 
     public int getMinBuildY() {
-        return center.getY() + MIN_BUILD_OFFSET_Y;
+        return center.getY() + mapSize.getMinBuildOffsetY();
     }
 
     public int getMaxBuildY() {
-        return center.getY() + MAX_BUILD_OFFSET_Y;
+        return center.getY() + mapSize.getMaxBuildOffsetY();
+    }
+
+    public int getMaxBuildRadius() {
+        return mapSize.getMaxBuildRadius();
     }
 
     public TeamBase getBase(BedWarsTeamColor color) {
@@ -213,7 +225,7 @@ public final class BedWarsArena {
         }
         int dx = Math.abs(pos.getX() - center.getX());
         int dz = Math.abs(pos.getZ() - center.getZ());
-        if (dx > MAX_BUILD_RADIUS || dz > MAX_BUILD_RADIUS) {
+        if (dx > getMaxBuildRadius() || dz > getMaxBuildRadius()) {
             return Optional.of("You cannot build outside the arena!");
         }
 
