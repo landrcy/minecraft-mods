@@ -74,6 +74,10 @@ tasks {
         }
     }
 
+    named<Jar>("sourcesJar") {
+        exclude("finlandia-maps/**")
+    }
+
     test {
         useJUnitPlatform()
     }

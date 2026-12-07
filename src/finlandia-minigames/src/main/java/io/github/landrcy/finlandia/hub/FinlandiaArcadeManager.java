@@ -7,13 +7,9 @@ import io.github.landrcy.finlandia.core.FinlandiaWorlds;
 import io.github.landrcy.finlandia.core.PlayerStateStore;
 import io.github.landrcy.finlandia.core.SoundHelper;
 import io.github.landrcy.finlandia.games.FinlandiaGame;
-import io.github.landrcy.finlandia.games.arbalist.ArbalistGame;
-import io.github.landrcy.finlandia.games.beaconators.BeaconatorsGame;
-import io.github.landrcy.finlandia.games.makerswars.MakersWarsGame;
-import io.github.landrcy.finlandia.games.missilewars.MissileWarsGame;
-import io.github.landrcy.finlandia.games.spleef.SpleefGame;
-import io.github.landrcy.finlandia.games.tntfall.TntFallGame;
 import io.github.landrcy.finlandia.network.ServerHudSyncPayload;
+import io.github.landrcy.finlandia.realmaps.RealMapGame;
+import io.github.landrcy.finlandia.realmaps.RealMapSpec;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -44,7 +40,7 @@ import java.util.UUID;
 
 /**
  * Master controller for the • finlandia • Void Hub, Nether Star Game Selector,
- * Lobby Start Star, all 7 minigames, and live right-side HUD syncing.
+ * custom Void Bed Wars, and the 4 authentic imported Realms/Community minigame maps.
  */
 public final class FinlandiaArcadeManager {
 
@@ -56,12 +52,9 @@ public final class FinlandiaArcadeManager {
 
     public FinlandiaArcadeManager() {
         registerGame(new BedWarsArcadeAdapter(bedWarsManager));
-        registerGame(new ArbalistGame(sharedStates));
-        registerGame(new MakersWarsGame(sharedStates));
-        registerGame(new TntFallGame(sharedStates));
-        registerGame(new BeaconatorsGame(sharedStates));
-        registerGame(new MissileWarsGame(sharedStates));
-        registerGame(new SpleefGame(sharedStates));
+        for (RealMapSpec spec : RealMapSpec.ALL) {
+            registerGame(new RealMapGame(spec, sharedStates));
+        }
     }
 
     private void registerGame(FinlandiaGame game) {
@@ -80,7 +73,11 @@ public final class FinlandiaArcadeManager {
         if (id == null) {
             return Optional.empty();
         }
-        return Optional.ofNullable(games.get(id.trim().toLowerCase(Locale.ROOT)));
+        String key = id.trim().toLowerCase(Locale.ROOT);
+        if ("tntfall".equals(key)) {
+            key = "islandfall";
+        }
+        return Optional.ofNullable(games.get(key));
     }
 
     public Set<String> getGameIds() {

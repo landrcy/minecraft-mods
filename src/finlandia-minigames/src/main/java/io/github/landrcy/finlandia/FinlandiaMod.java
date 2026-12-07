@@ -4,6 +4,8 @@ import io.github.landrcy.finlandia.block.FinlandiaBlocks;
 import io.github.landrcy.finlandia.command.FinlandiaCommands;
 import io.github.landrcy.finlandia.hub.FinlandiaArcadeManager;
 import io.github.landrcy.finlandia.network.ServerHudSyncPayload;
+import io.github.landrcy.finlandia.realmaps.RealMapInstaller;
+import io.github.landrcy.finlandia.realmaps.RealMapVerifier;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
@@ -25,7 +27,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Common/Server entrypoint for • finlandia • Minigames v2.0.1 (Minecraft 26.3 Fabric).
+ * Common/Server entrypoint for • finlandia • Minigames v3.0.0 (Minecraft 26.3 Fabric).
  */
 public final class FinlandiaMod implements ModInitializer {
 
@@ -39,7 +41,7 @@ public final class FinlandiaMod implements ModInitializer {
         return FabricLoader.getInstance()
                 .getModContainer(MOD_ID)
                 .map(c -> c.getMetadata().getVersion().getFriendlyString())
-                .orElse("2.0.1");
+                .orElse("3.0.0");
     }
 
     public static Identifier id(String path) {
@@ -61,11 +63,19 @@ public final class FinlandiaMod implements ModInitializer {
         // 1. Register Server -> Client HUD Sync Packet
         PayloadTypeRegistry.clientboundPlay().register(ServerHudSyncPayload.TYPE, ServerHudSyncPayload.CODEC);
 
-        // 2. Register Brigadier Commands (/hub, /lobby, /menu, /play, /bw, /finlandia)
+        // 2. Register Brigadier Commands (/hub, /lobby, /menu, /play, /leave, /bw, /finlandia)
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 FinlandiaCommands.register(dispatcher, ARCADE));
 
-        // 3. Central Tick Loop & Clean Server Shutdown
+        // 3. Seed Real-Map Scoreboards, Init Makers Wars II & Optional Startup Command Verification
+        ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+            RealMapInstaller.seedScoreboardsAndInit(server);
+            if (RealMapInstaller.getLastStorageSource() != null) {
+                RealMapVerifier.verifyIfRequested(server, RealMapInstaller.getLastStorageSource());
+            }
+        });
+
+        // 4. Central Tick Loop & Clean Server Shutdown
         ServerTickEvents.END_SERVER_TICK.register(ARCADE::tickServer);
         ServerLifecycleEvents.SERVER_STOPPING.register(ARCADE::shutdownAll);
 
@@ -102,7 +112,7 @@ public final class FinlandiaMod implements ModInitializer {
             return ARCADE.onUseBlock(sp, hand, hitResult);
         });
 
-        // 8. Nether Star Selector, Lobby Start Star, Fireballs, Double-Jump, Spells, Missiles, Snowballs
+        // 8. Nether Star Selector, Lobby Start Star, and Bed Wars Fireballs
         UseItemCallback.EVENT.register((player, level, hand) -> {
             if (level.isClientSide() || !(player instanceof ServerPlayer sp)) {
                 return InteractionResult.PASS;
@@ -110,7 +120,7 @@ public final class FinlandiaMod implements ModInitializer {
             return ARCADE.onUseItem(sp, hand);
         });
 
-        // 9. Bed Destruction, Beacon Shattering, Snow Spleef & Arena Protection
+        // 9. Bed Destruction & Arena Protection
         PlayerBlockBreakEvents.BEFORE.register((level, player, pos, state, blockEntity) -> {
             if (level.isClientSide() || !(player instanceof ServerPlayer sp)) {
                 return true;

@@ -82,6 +82,13 @@ public final class FinlandiaCommands {
             return Command.SINGLE_SUCCESS;
         }));
 
+        // /leave -> leave current minigame or real map cleanly
+        dispatcher.register(Commands.literal("leave").executes(ctx -> {
+            ServerPlayer player = ctx.getSource().getPlayerOrException();
+            arcade.leaveCurrentGame(player, ctx.getSource().getServer(), false);
+            return Command.SINGLE_SUCCESS;
+        }));
+
         // /play <game> -> warp straight into any minigame's void waiting lobby
         dispatcher.register(Commands.literal("play")
                 .executes(ctx -> {
@@ -278,7 +285,7 @@ public final class FinlandiaCommands {
             names.append(g.displayName());
         }
         source.sendSuccess(() -> Component.literal("Games (" + arcade.getGames().size() + "): " + names).withStyle(ChatFormatting.GRAY), false);
-        source.sendSuccess(() -> Component.literal("Commands: /hub | /menu | /play <game> | /bw | /finlandia star")
+        source.sendSuccess(() -> Component.literal("Commands: /hub | /menu | /play <game> | /leave | /bw | /finlandia star")
                 .withStyle(ChatFormatting.YELLOW), false);
     }
 
@@ -288,6 +295,8 @@ public final class FinlandiaCommands {
                 .append(Component.literal(" - Warp to the floating void Hub with ★ Game Selector").withStyle(ChatFormatting.GRAY)), false);
         source.sendSuccess(() -> Component.literal("  /menu (or /play <game>)").withStyle(ChatFormatting.YELLOW)
                 .append(Component.literal(" - Open the Game Selector menu").withStyle(ChatFormatting.GRAY)), false);
+        source.sendSuccess(() -> Component.literal("  /leave").withStyle(ChatFormatting.YELLOW)
+                .append(Component.literal(" - Exit your current minigame or real map cleanly").withStyle(ChatFormatting.GRAY)), false);
         source.sendSuccess(() -> Component.literal("  /bw").withStyle(ChatFormatting.YELLOW)
                 .append(Component.literal(" - Warp straight into pure-Void Bed Wars").withStyle(ChatFormatting.GRAY)), false);
         source.sendSuccess(() -> Component.literal("  /finlandia star | /finlandia leave").withStyle(ChatFormatting.GOLD), false);

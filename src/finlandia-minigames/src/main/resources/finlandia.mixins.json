@@ -6,6 +6,7 @@
     "AdvancementSuppressMixin",
     "BedWarsGhostPickupMixin",
     "BedWarsNoCraftingMixin",
+    "MinecraftServerCreateLevelsMixin",
     "ProtectedDropMixin"
   ],
   "injectors": {

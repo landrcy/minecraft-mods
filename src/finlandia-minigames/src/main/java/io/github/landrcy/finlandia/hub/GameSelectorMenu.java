@@ -25,12 +25,12 @@ import java.util.Map;
 
 /**
  * 54-slot custom Game Selector GUI opened by right-clicking the Nether Star.
- * Click any game (Bed Wars, Dungeon of the Arbalist, Makers Wars II, TNT Fall,
- * Beaconators, Missile Wars, Spleef) to warp straight into its void lobby scene!
+ * Click Bed Wars or any of the 4 authentic imported maps (Makers Wars II,
+ * Dungeon of the Arbalist, Island Fall, Beaconators) to warp straight in!
  */
 public final class GameSelectorMenu extends ChestMenu {
 
-    private static final int[] GAME_SLOTS = {11, 13, 15, 20, 22, 24, 31};
+    private static final int[] GAME_SLOTS = {11, 13, 15, 21, 23};
     private static final int SLOT_WARP_HUB = 48;
     private static final int SLOT_LEAVE_GAME = 50;
 

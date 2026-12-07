@@ -19,6 +19,16 @@ public final class AdvancementSuppressMixin {
             String criterion,
             CallbackInfoReturnable<Boolean> cir
     ) {
-        cir.setReturnValue(false);
+        if ("minecraft".equals(holder.id().getNamespace())) {
+            String path = holder.id().getPath();
+            if (path.startsWith("story/")
+                    || path.startsWith("nether/")
+                    || path.startsWith("end/")
+                    || path.startsWith("adventure/")
+                    || path.startsWith("husbandry/")
+                    || path.startsWith("recipes/")) {
+                cir.setReturnValue(false);
+            }
+        }
     }
 }

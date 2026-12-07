@@ -34,8 +34,8 @@ public final class HubItems {
                 Component.literal("★ Game Selector").withStyle(s -> s.withItalic(false).withColor(ChatFormatting.GOLD).withBold(true))
                         .append(Component.literal(" (Right Click)").withStyle(s -> s.withItalic(false).withColor(ChatFormatting.GRAY))),
                 List.of(
-                        Component.literal("Choose Bed Wars, Dungeon of the Arbalist,").withStyle(s -> s.withItalic(false).withColor(ChatFormatting.GRAY)),
-                        Component.literal("Makers Wars II, TNT Fall, Beaconators & more!").withStyle(s -> s.withItalic(false).withColor(ChatFormatting.GRAY))
+                        Component.literal("Warp to Bed Wars or authentic Realms maps:").withStyle(s -> s.withItalic(false).withColor(ChatFormatting.GRAY)),
+                        Component.literal("Makers Wars II, Arbalist, Island Fall & Beaconators!").withStyle(s -> s.withItalic(false).withColor(ChatFormatting.AQUA))
                 )
         );
     }
