@@ -9,6 +9,10 @@ import io.github.landrcy.finlandia.FinlandiaMod;
 import io.github.landrcy.finlandia.bedwars.BedWarsManager;
 import io.github.landrcy.finlandia.bedwars.BedWarsSession;
 import io.github.landrcy.finlandia.bedwars.BedWarsTeamColor;
+import io.github.landrcy.finlandia.core.FinlandiaWorlds;
+import io.github.landrcy.finlandia.games.FinlandiaGame;
+import io.github.landrcy.finlandia.hub.FinlandiaArcadeManager;
+import io.github.landrcy.finlandia.hub.GameSelectorMenu;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -22,13 +26,25 @@ import java.util.Locale;
 import java.util.Optional;
 
 /**
- * Brigadier command registration for {@code /bw} and {@code /finlandia}.
+ * Brigadier commands for {@code /hub}, {@code /lobby}, {@code /menu}, {@code /play}, {@code /bw}, and {@code /finlandia}.
  */
 public final class FinlandiaCommands {
 
     private FinlandiaCommands() {}
 
-    public static void register(CommandDispatcher<CommandSourceStack> dispatcher, BedWarsManager bedWars) {
+    public static void register(CommandDispatcher<CommandSourceStack> dispatcher, FinlandiaArcadeManager arcade) {
+        BedWarsManager bedWars = arcade.getBedWarsManager();
+
+        SuggestionProvider<CommandSourceStack> gameSuggestions = (ctx, builder) -> {
+            String rem = builder.getRemaining().toLowerCase(Locale.ROOT);
+            for (String id : arcade.getGameIds()) {
+                if (id.startsWith(rem)) {
+                    builder.suggest(id);
+                }
+            }
+            return builder.buildFuture();
+        };
+
         SuggestionProvider<CommandSourceStack> arenaSuggestions = (ctx, builder) -> {
             String rem = builder.getRemaining().toLowerCase(Locale.ROOT);
             for (String name : bedWars.getArenaNames()) {
@@ -50,31 +66,90 @@ public final class FinlandiaCommands {
             return builder.buildFuture();
         };
 
-        LiteralArgumentBuilder<CommandSourceStack> bwRoot = buildBedWarsTree("bw", bedWars, arenaSuggestions, teamSuggestions);
-        dispatcher.register(bwRoot);
+        // /hub and /lobby -> warp to the Finlandia Void Hub + give Nether Star
+        Command<CommandSourceStack> hubCmd = ctx -> {
+            ServerPlayer player = ctx.getSource().getPlayerOrException();
+            arcade.sendToHub(player, ctx.getSource().getServer());
+            return Command.SINGLE_SUCCESS;
+        };
+        dispatcher.register(Commands.literal("hub").executes(hubCmd));
+        dispatcher.register(Commands.literal("lobby").executes(hubCmd));
 
-        // /finlandia info + /finlandia bw ...
+        // /menu -> open the Nether Star Game Selector GUI directly
+        dispatcher.register(Commands.literal("menu").executes(ctx -> {
+            ServerPlayer player = ctx.getSource().getPlayerOrException();
+            GameSelectorMenu.open(player, arcade);
+            return Command.SINGLE_SUCCESS;
+        }));
+
+        // /play <game> -> warp straight into any minigame's void waiting lobby
+        dispatcher.register(Commands.literal("play")
+                .executes(ctx -> {
+                    ServerPlayer player = ctx.getSource().getPlayerOrException();
+                    GameSelectorMenu.open(player, arcade);
+                    return Command.SINGLE_SUCCESS;
+                })
+                .then(Commands.argument("game", StringArgumentType.word())
+                        .suggests(gameSuggestions)
+                        .executes(ctx -> {
+                            ServerPlayer player = ctx.getSource().getPlayerOrException();
+                            String gameId = StringArgumentType.getString(ctx, "game");
+                            arcade.joinGame(player, gameId, ctx.getSource().getServer());
+                            return Command.SINGLE_SUCCESS;
+                        })));
+
+        // /bw commands
+        dispatcher.register(buildBedWarsTree("bw", arcade, bedWars, arenaSuggestions, teamSuggestions));
+
+        // /finlandia info + /finlandia bw ... + /finlandia play ... + /finlandia hub + /finlandia stopall
         dispatcher.register(Commands.literal("finlandia")
                 .executes(ctx -> {
-                    sendServerInfo(ctx.getSource(), bedWars);
+                    sendServerInfo(ctx.getSource(), arcade);
                     return Command.SINGLE_SUCCESS;
                 })
                 .then(Commands.literal("version").executes(ctx -> {
-                    sendServerInfo(ctx.getSource(), bedWars);
+                    sendServerInfo(ctx.getSource(), arcade);
                     return Command.SINGLE_SUCCESS;
                 }))
-                .then(buildBedWarsTree("bw", bedWars, arenaSuggestions, teamSuggestions)));
+                .then(Commands.literal("hub").executes(hubCmd))
+                .then(Commands.literal("menu").executes(ctx -> {
+                    ServerPlayer player = ctx.getSource().getPlayerOrException();
+                    GameSelectorMenu.open(player, arcade);
+                    return Command.SINGLE_SUCCESS;
+                }))
+                .then(Commands.literal("star").executes(ctx -> {
+                    ServerPlayer player = ctx.getSource().getPlayerOrException();
+                    arcade.ensurePlayerHasMenuStar(player);
+                    player.sendSystemMessage(Component.literal("Given ★ Game Selector Nether Star!").withStyle(ChatFormatting.GOLD));
+                    return Command.SINGLE_SUCCESS;
+                }))
+                .then(Commands.literal("leave").executes(ctx -> {
+                    ServerPlayer player = ctx.getSource().getPlayerOrException();
+                    arcade.leaveCurrentGame(player, ctx.getSource().getServer(), false);
+                    return Command.SINGLE_SUCCESS;
+                }))
+                .then(Commands.literal("stopall")
+                        .requires(src -> src.permissions().hasPermission(Permissions.COMMANDS_MODERATOR))
+                        .executes(ctx -> {
+                            arcade.shutdownAll(ctx.getSource().getServer());
+                            ctx.getSource().sendSuccess(() -> Component.literal("Stopped & reset all active minigames.")
+                                    .withStyle(ChatFormatting.YELLOW), true);
+                            return Command.SINGLE_SUCCESS;
+                        }))
+                .then(buildBedWarsTree("bw", arcade, bedWars, arenaSuggestions, teamSuggestions)));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> buildBedWarsTree(
             String literal,
+            FinlandiaArcadeManager arcade,
             BedWarsManager bedWars,
             SuggestionProvider<CommandSourceStack> arenaSuggestions,
             SuggestionProvider<CommandSourceStack> teamSuggestions
     ) {
         return Commands.literal(literal)
                 .executes(ctx -> {
-                    sendBedWarsHelp(ctx.getSource());
+                    ServerPlayer player = ctx.getSource().getPlayerOrException();
+                    arcade.joinGame(player, "bedwars", ctx.getSource().getServer());
                     return Command.SINGLE_SUCCESS;
                 })
                 .then(Commands.literal("help").executes(ctx -> {
@@ -91,10 +166,15 @@ public final class FinlandiaCommands {
                                 .executes(ctx -> {
                                     ServerPlayer player = ctx.getSource().getPlayerOrException();
                                     String arenaName = StringArgumentType.getString(ctx, "arena");
-                                    handleCreate(player, bedWars, arenaName);
+                                    handleCreateVoidArena(player, bedWars, arenaName);
                                     return Command.SINGLE_SUCCESS;
                                 })))
                 .then(Commands.literal("join")
+                        .executes(ctx -> {
+                            ServerPlayer player = ctx.getSource().getPlayerOrException();
+                            arcade.joinGame(player, "bedwars", ctx.getSource().getServer());
+                            return Command.SINGLE_SUCCESS;
+                        })
                         .then(Commands.argument("arena", StringArgumentType.word())
                                 .suggests(arenaSuggestions)
                                 .executes(ctx -> {
@@ -120,7 +200,7 @@ public final class FinlandiaCommands {
                                 })))
                 .then(Commands.literal("leave").executes(ctx -> {
                     ServerPlayer player = ctx.getSource().getPlayerOrException();
-                    bedWars.leaveArena(player, false);
+                    arcade.leaveCurrentGame(player, ctx.getSource().getServer(), false);
                     return Command.SINGLE_SUCCESS;
                 }))
                 .then(Commands.literal("start")
@@ -133,8 +213,7 @@ public final class FinlandiaCommands {
                                         ctx.getSource().sendSuccess(() -> Component.literal("Force-started BedWars arena '" + arenaName + "'!")
                                                 .withStyle(ChatFormatting.GREEN), true);
                                     } else {
-                                        ctx.getSource().sendFailure(Component.literal("Could not start '" + arenaName
-                                                + "' (ensure at least 1 player joined via /bw join " + arenaName + ")."));
+                                        ctx.getSource().sendFailure(Component.literal("Could not start '" + arenaName + "'."));
                                     }
                                     return Command.SINGLE_SUCCESS;
                                 })))
@@ -151,40 +230,20 @@ public final class FinlandiaCommands {
                                         ctx.getSource().sendFailure(Component.literal("Unknown BedWars arena: " + arenaName));
                                     }
                                     return Command.SINGLE_SUCCESS;
-                                })))
-                .then(Commands.literal("delete")
-                        .requires(src -> src.permissions().hasPermission(Permissions.COMMANDS_MODERATOR))
-                        .then(Commands.argument("arena", StringArgumentType.word())
-                                .suggests(arenaSuggestions)
-                                .executes(ctx -> {
-                                    String arenaName = StringArgumentType.getString(ctx, "arena");
-                                    if (bedWars.deleteArena(arenaName, ctx.getSource().getServer())) {
-                                        ctx.getSource().sendSuccess(() -> Component.literal("Deleted BedWars arena '" + arenaName + "'.")
-                                                .withStyle(ChatFormatting.YELLOW), true);
-                                    } else {
-                                        ctx.getSource().sendFailure(Component.literal("Unknown BedWars arena: " + arenaName));
-                                    }
-                                    return Command.SINGLE_SUCCESS;
                                 })));
     }
 
-    private static void handleCreate(ServerPlayer player, BedWarsManager bedWars, String arenaName) {
-        ServerLevel level = (ServerLevel) player.level();
-        // Build floating stone BedWars arena safely in the sky above the player's current X/Z
-        int buildY = Math.max(130, Math.min(220, player.getBlockY() + 30));
-        BlockPos center = new BlockPos(player.getBlockX(), buildY, player.getBlockZ());
+    private static void handleCreateVoidArena(ServerPlayer player, BedWarsManager bedWars, String arenaName) {
+        ServerLevel voidLevel = FinlandiaWorlds.getVoidLevel(player.level().getServer());
+        int offset = bedWars.getSessions().size() * 250;
+        BlockPos center = FinlandiaWorlds.BEDWARS_CENTER.offset(0, 0, offset);
         try {
-            bedWars.createAndBuildArena(level.getServer(), level, arenaName, center);
-            player.sendSystemMessage(Component.literal("Built bare-bones stone BedWars arena '")
+            bedWars.createAndBuildArena(voidLevel.getServer(), voidLevel, arenaName, center);
+            player.sendSystemMessage(Component.literal("Built pure-VOID BedWars arena '")
                     .withStyle(ChatFormatting.GREEN)
                     .append(Component.literal(arenaName).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD))
-                    .append(Component.literal("' at (" + center.getX() + ", " + center.getY() + ", " + center.getZ() + ")!")
+                    .append(Component.literal("' in finlandia:void_arena! Join with /bw join " + arenaName)
                             .withStyle(ChatFormatting.GREEN)));
-            player.sendSystemMessage(Component.literal("Join with ")
-                    .withStyle(ChatFormatting.GRAY)
-                    .append(Component.literal("/bw join " + arenaName).withStyle(ChatFormatting.YELLOW))
-                    .append(Component.literal(" and force-start solo/early with ").withStyle(ChatFormatting.GRAY))
-                    .append(Component.literal("/bw start " + arenaName).withStyle(ChatFormatting.YELLOW)));
         } catch (IllegalStateException ex) {
             player.sendSystemMessage(Component.literal(ex.getMessage()).withStyle(ChatFormatting.RED));
         }
@@ -192,11 +251,11 @@ public final class FinlandiaCommands {
 
     private static void handleList(CommandSourceStack source, BedWarsManager bedWars) {
         if (bedWars.getSessions().isEmpty()) {
-            source.sendSuccess(() -> Component.literal("No BedWars arenas created yet. Use /bw create <name>!")
+            source.sendSuccess(() -> Component.literal("Click Bed Wars in your ★ Nether Star menu (or run /bw) to auto-create the Void arena!")
                     .withStyle(ChatFormatting.YELLOW), false);
             return;
         }
-        source.sendSuccess(() -> Component.literal("• BedWars Arenas •").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD), false);
+        source.sendSuccess(() -> Component.literal("• BedWars Void Arenas •").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD), false);
         for (BedWarsSession session : bedWars.getSessions()) {
             source.sendSuccess(() -> Component.literal("  " + session.getArena().getName() + " ")
                     .withStyle(ChatFormatting.WHITE)
@@ -205,26 +264,32 @@ public final class FinlandiaCommands {
         }
     }
 
-    private static void sendServerInfo(CommandSourceStack source, BedWarsManager bedWars) {
+    private static void sendServerInfo(CommandSourceStack source, FinlandiaArcadeManager arcade) {
         int online = source.getServer().getPlayerList().getPlayerCount();
         source.sendSuccess(() -> Component.literal("• " + FinlandiaMod.SERVER_NAME + " •")
                 .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD), false);
         source.sendSuccess(() -> Component.literal("players online: " + online).withStyle(ChatFormatting.GREEN), false);
         source.sendSuccess(() -> Component.literal("version: " + FinlandiaMod.getModVersion()).withStyle(ChatFormatting.AQUA), false);
-        source.sendSuccess(() -> Component.literal("Minigames: BedWars (/bw help) | Active arenas: " + bedWars.getSessions().size())
-                .withStyle(ChatFormatting.GRAY), false);
+        StringBuilder names = new StringBuilder();
+        for (FinlandiaGame g : arcade.getGames()) {
+            if (!names.isEmpty()) {
+                names.append(", ");
+            }
+            names.append(g.displayName());
+        }
+        source.sendSuccess(() -> Component.literal("Games (" + arcade.getGames().size() + "): " + names).withStyle(ChatFormatting.GRAY), false);
+        source.sendSuccess(() -> Component.literal("Commands: /hub | /menu | /play <game> | /bw | /finlandia star")
+                .withStyle(ChatFormatting.YELLOW), false);
     }
 
     private static void sendBedWarsHelp(CommandSourceStack source) {
-        source.sendSuccess(() -> Component.literal("• Finlandia BedWars Commands •").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD), false);
-        source.sendSuccess(() -> Component.literal("  /bw create <name>").withStyle(ChatFormatting.YELLOW)
-                .append(Component.literal(" - Build a bare-bones stone BedWars arena").withStyle(ChatFormatting.GRAY)), false);
-        source.sendSuccess(() -> Component.literal("  /bw join <name>").withStyle(ChatFormatting.YELLOW)
-                .append(Component.literal(" - Join a BedWars arena").withStyle(ChatFormatting.GRAY)), false);
-        source.sendSuccess(() -> Component.literal("  /bw team <red|blue|green|yellow>").withStyle(ChatFormatting.YELLOW)
-                .append(Component.literal(" - Pick your team before start").withStyle(ChatFormatting.GRAY)), false);
-        source.sendSuccess(() -> Component.literal("  /bw leave").withStyle(ChatFormatting.YELLOW)
-                .append(Component.literal(" - Leave BedWars and restore your inventory").withStyle(ChatFormatting.GRAY)), false);
-        source.sendSuccess(() -> Component.literal("  /bw start <name> | /bw stop <name> | /bw list").withStyle(ChatFormatting.GOLD), false);
+        source.sendSuccess(() -> Component.literal("• Finlandia Minigames Commands •").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD), false);
+        source.sendSuccess(() -> Component.literal("  /hub (or /lobby)").withStyle(ChatFormatting.YELLOW)
+                .append(Component.literal(" - Warp to the floating void Hub with ★ Game Selector").withStyle(ChatFormatting.GRAY)), false);
+        source.sendSuccess(() -> Component.literal("  /menu (or /play <game>)").withStyle(ChatFormatting.YELLOW)
+                .append(Component.literal(" - Open the Game Selector menu").withStyle(ChatFormatting.GRAY)), false);
+        source.sendSuccess(() -> Component.literal("  /bw").withStyle(ChatFormatting.YELLOW)
+                .append(Component.literal(" - Warp straight into pure-Void Bed Wars").withStyle(ChatFormatting.GRAY)), false);
+        source.sendSuccess(() -> Component.literal("  /finlandia star | /finlandia leave").withStyle(ChatFormatting.GOLD), false);
     }
 }

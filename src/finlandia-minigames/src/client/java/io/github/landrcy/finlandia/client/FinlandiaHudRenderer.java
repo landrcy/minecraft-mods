@@ -12,23 +12,23 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Renders the custom Finlandia left-side HUD panel:
+ * Renders the custom Finlandia right-side HUD panel:
  * <ul>
  *     <li>Header: {@code • finlandia •}</li>
  *     <li>Online count in green: {@code players online: <count>}</li>
- *     <li>Mod version: {@code version: 1.0.0}</li>
- *     <li>Live BedWars scoreboard section (next event, 4 team bed statuses, stats, respawn banner) when in a match</li>
+ *     <li>Mod version: {@code version: 2.0.0}</li>
+ *     <li>Live game scoreboard section for BedWars and all Realms minigames</li>
  * </ul>
  */
 public final class FinlandiaHudRenderer {
 
-    private static final int PANEL_X = 8;
+    private static final int RIGHT_MARGIN = 8;
     private static final int PANEL_Y = 8;
     private static final int PAD_X = 8;
     private static final int PAD_Y = 6;
     private static final int LINE_HEIGHT = 11;
 
-    private static final int BG_COLOR = 0xBA0D1117;
+    private static final int BG_COLOR = 0xBC0D1117;
     private static final int BORDER_COLOR = 0x5594A3B8;
     private static final int ACCENT_LOBBY = 0xFF38BDF8;
     private static final int ACCENT_GAME = 0xFFFFAA00;
@@ -51,7 +51,7 @@ public final class FinlandiaHudRenderer {
 
         boolean inGame = data.activeGame() != null && !data.activeGame().isBlank();
 
-        // Build clean header + core server lines
+        // Core header & server info lines
         Component header = Component.literal("• ").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD)
                 .append(Component.literal(data.serverName()).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD))
                 .append(Component.literal(" •").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD));
@@ -62,7 +62,7 @@ public final class FinlandiaHudRenderer {
         Component versionLine = Component.literal("version: ").withStyle(ChatFormatting.GRAY)
                 .append(Component.literal(data.modVersion()).withStyle(ChatFormatting.AQUA));
 
-        List<Component> gameLines = new ArrayList<>();
+        List<Component> detailLines = new ArrayList<>();
         if (inGame) {
             Component gameTitle = Component.literal(data.activeGame()).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD);
             if (!data.phaseText().isBlank()) {
@@ -70,10 +70,10 @@ public final class FinlandiaHudRenderer {
                         .append(Component.literal("  ").withStyle(ChatFormatting.DARK_GRAY))
                         .append(Component.literal(data.phaseText()).withStyle(ChatFormatting.YELLOW));
             }
-            gameLines.add(gameTitle);
+            detailLines.add(gameTitle);
 
             if (!data.nextEventText().isBlank()) {
-                gameLines.add(Component.literal(data.nextEventText()).withStyle(ChatFormatting.WHITE));
+                detailLines.add(Component.literal(data.nextEventText()).withStyle(ChatFormatting.WHITE));
             }
 
             if (!data.teams().isEmpty()) {
@@ -93,10 +93,10 @@ public final class FinlandiaHudRenderer {
                     if (team.isPlayerTeam()) {
                         row = row.copy().append(Component.literal(" YOU").withStyle(ChatFormatting.GRAY, ChatFormatting.BOLD));
                     }
-                    gameLines.add(row);
+                    detailLines.add(row);
                 }
 
-                gameLines.add(Component.literal("Kills: ").withStyle(ChatFormatting.GRAY)
+                detailLines.add(Component.literal("Kills: ").withStyle(ChatFormatting.GRAY)
                         .append(Component.literal(String.valueOf(data.kills())).withStyle(ChatFormatting.GREEN))
                         .append(Component.literal("  Finals: ").withStyle(ChatFormatting.GRAY))
                         .append(Component.literal(String.valueOf(data.finalKills())).withStyle(ChatFormatting.AQUA))
@@ -105,41 +105,47 @@ public final class FinlandiaHudRenderer {
             }
 
             if (data.respawnSeconds() > 0) {
-                gameLines.add(Component.literal("Respawning in " + data.respawnSeconds() + "s...")
+                detailLines.add(Component.literal("Respawning in " + data.respawnSeconds() + "s...")
                         .withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
             }
         }
 
-        // Compute responsive panel dimensions
+        if (data.extraLines() != null) {
+            for (String raw : data.extraLines()) {
+                if (raw != null && !raw.isEmpty()) {
+                    detailLines.add(Component.literal(raw));
+                }
+            }
+        }
+
+        // Responsive dimensions anchored cleanly on the RIGHT side of the screen
         int maxTextWidth = Math.max(font.width(header), Math.max(font.width(onlineLine), font.width(versionLine)));
-        for (Component line : gameLines) {
+        for (Component line : detailLines) {
             maxTextWidth = Math.max(maxTextWidth, font.width(line));
         }
-        int panelWidth = Math.max(122, maxTextWidth + PAD_X * 2 + 3);
+        int panelWidth = Math.max(126, maxTextWidth + PAD_X * 2 + 4);
 
         int topSectionHeight = LINE_HEIGHT * 3 + 3;
-        int gameSectionHeight = gameLines.isEmpty() ? 0 : (6 + gameLines.size() * LINE_HEIGHT);
-        int panelHeight = PAD_Y * 2 + topSectionHeight + gameSectionHeight;
+        int detailHeight = detailLines.isEmpty() ? 0 : (6 + detailLines.size() * LINE_HEIGHT);
+        int panelHeight = PAD_Y * 2 + topSectionHeight + detailHeight;
 
-        int x1 = PANEL_X;
+        int x2 = graphics.guiWidth() - RIGHT_MARGIN;
+        int x1 = Math.max(4, x2 - panelWidth);
         int y1 = PANEL_Y;
-        int x2 = x1 + panelWidth;
         int y2 = y1 + panelHeight;
 
-        // Draw translucent dark card + subtle border + left accent stripe
+        // Translucent dark card + subtle border + vibrant RIGHT accent stripe
         graphics.fill(x1, y1, x2, y2, BG_COLOR);
-        // Top, bottom, right subtle border
         graphics.fill(x1, y1, x2, y1 + 1, BORDER_COLOR);
         graphics.fill(x1, y2 - 1, x2, y2, BORDER_COLOR);
-        graphics.fill(x2 - 1, y1, x2, y2, BORDER_COLOR);
-        // Left vibrant accent bar
-        graphics.fill(x1, y1, x1 + 2, y2, inGame ? ACCENT_GAME : ACCENT_LOBBY);
+        graphics.fill(x1, y1, x1 + 1, y2, BORDER_COLOR);
+        graphics.fill(x2 - 2, y1, x2, y2, inGame ? ACCENT_GAME : ACCENT_LOBBY);
 
-        int textX = x1 + PAD_X + 2;
+        int textX = x1 + PAD_X;
         int cursorY = y1 + PAD_Y;
 
-        // Centered server title: • finlandia •
-        int headerX = x1 + 2 + (panelWidth - 2 - font.width(header)) / 2;
+        // Centered title: • finlandia •
+        int headerX = x1 + (panelWidth - 2 - font.width(header)) / 2;
         graphics.text(font, header, headerX, cursorY, 0xFFFFFFFF, true);
         cursorY += LINE_HEIGHT + 2;
 
@@ -151,11 +157,10 @@ public final class FinlandiaHudRenderer {
         graphics.text(font, versionLine, textX, cursorY, 0xFFFFFFFF, true);
         cursorY += LINE_HEIGHT + 1;
 
-        // Optional live minigame status section
-        if (!gameLines.isEmpty()) {
+        if (!detailLines.isEmpty()) {
             graphics.fill(x1 + 6, cursorY + 1, x2 - 6, cursorY + 2, DIVIDER_COLOR);
             cursorY += 6;
-            for (Component line : gameLines) {
+            for (Component line : detailLines) {
                 graphics.text(font, line, textX, cursorY, 0xFFFFFFFF, true);
                 cursorY += LINE_HEIGHT;
             }

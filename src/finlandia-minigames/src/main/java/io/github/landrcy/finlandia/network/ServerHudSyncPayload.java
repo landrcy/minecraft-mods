@@ -10,7 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Server-to-client HUD sync payload driving the Finlandia left-side panel.
+ * Server-to-client HUD sync payload driving the Finlandia right-side HUD panel across the Hub and all minigames.
  */
 public record ServerHudSyncPayload(
         String serverName,
@@ -23,7 +23,8 @@ public record ServerHudSyncPayload(
         int finalKills,
         int bedsBroken,
         int respawnSeconds,
-        List<TeamStatus> teams
+        List<TeamStatus> teams,
+        List<String> extraLines
 ) implements CustomPacketPayload {
 
     public static final Identifier ID = FinlandiaMod.id("hud_sync");
@@ -65,6 +66,10 @@ public record ServerHudSyncPayload(
             buf.writeBoolean(team.eliminated());
             buf.writeBoolean(team.isPlayerTeam());
         }
+        buf.writeVarInt(payload.extraLines().size());
+        for (String line : payload.extraLines()) {
+            buf.writeUtf(line, 128);
+        }
     }
 
     private static ServerHudSyncPayload read(RegistryFriendlyByteBuf buf) {
@@ -91,6 +96,11 @@ public record ServerHudSyncPayload(
                     buf.readBoolean()
             ));
         }
+        int extraCount = Math.min(buf.readVarInt(), 16);
+        List<String> extraLines = new ArrayList<>(extraCount);
+        for (int i = 0; i < extraCount; i++) {
+            extraLines.add(buf.readUtf(128));
+        }
         return new ServerHudSyncPayload(
                 serverName,
                 modVersion,
@@ -102,7 +112,8 @@ public record ServerHudSyncPayload(
                 finalKills,
                 bedsBroken,
                 respawnSeconds,
-                List.copyOf(teams)
+                List.copyOf(teams),
+                List.copyOf(extraLines)
         );
     }
 
@@ -118,7 +129,32 @@ public record ServerHudSyncPayload(
                 0,
                 0,
                 0,
-                List.of()
+                List.of(),
+                List.of("§eRight-click §6★ Star §eto play!")
+        );
+    }
+
+    public static ServerHudSyncPayload minigame(
+            String serverName,
+            String modVersion,
+            int playersOnline,
+            String gameTitle,
+            String phaseText,
+            List<String> extraLines
+    ) {
+        return new ServerHudSyncPayload(
+                serverName,
+                modVersion,
+                playersOnline,
+                gameTitle,
+                phaseText,
+                "",
+                0,
+                0,
+                0,
+                0,
+                List.of(),
+                List.copyOf(extraLines)
         );
     }
 

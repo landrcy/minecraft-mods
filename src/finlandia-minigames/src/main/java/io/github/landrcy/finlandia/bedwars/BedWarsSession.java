@@ -168,15 +168,31 @@ public final class BedWarsSession {
         player.teleportTo(getLevel(), lobby.x, lobby.y, lobby.z, Set.of(), 0.0f, 0.0f, true);
 
         participants.add(player.getUUID());
+        io.github.landrcy.finlandia.hub.HubItems.giveWaitingLobbyHotbar(
+                player,
+                "Bed Wars",
+                io.github.landrcy.finlandia.hub.HubItems.createConfigItem(
+                        Items.WOOL.red(), "Choose Team", "Right-click to cycle Red / Blue / Green / Yellow")
+        );
         SoundHelper.play(player, SoundEvents.EXPERIENCE_ORB_PICKUP, 0.8f, 1.2f);
         broadcast(Component.literal(player.getName().getString()).withStyle(ChatFormatting.AQUA)
                 .append(Component.literal(" joined BedWars! ").withStyle(ChatFormatting.GRAY))
                 .append(Component.literal("(" + participants.size() + "/" + MAX_PLAYERS + ")").withStyle(ChatFormatting.YELLOW)));
+        player.sendSystemMessage(Component.literal("Right-click the ").withStyle(ChatFormatting.GRAY)
+                .append(Component.literal("★ Start Bed Wars").withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD))
+                .append(Component.literal(" star to begin!").withStyle(ChatFormatting.GRAY)));
 
         if (state == State.WAITING && participants.size() >= AUTO_START_MIN_PLAYERS) {
             beginCountdown();
         }
         return true;
+    }
+
+    public void cyclePreferredTeam(ServerPlayer player) {
+        BedWarsTeamColor current = preferredTeams.get(player.getUUID());
+        BedWarsTeamColor[] all = BedWarsTeamColor.values();
+        BedWarsTeamColor next = current == null ? all[0] : all[(current.ordinal() + 1) % all.length];
+        selectPreferredTeam(player, next);
     }
 
     public boolean selectPreferredTeam(ServerPlayer player, BedWarsTeamColor color) {
@@ -1370,6 +1386,10 @@ public final class BedWarsSession {
             }
         }
 
+        List<String> extra = state == State.WAITING
+                ? List.of("§aRight-click ★ Start Star!", viewerTeam != null ? "§7Team: §f" + viewerTeam.getDisplayName() : "§7Team: §fAuto")
+                : List.of();
+
         return new ServerHudSyncPayload(
                 FinlandiaMod.SERVER_NAME,
                 FinlandiaMod.getModVersion(),
@@ -1381,7 +1401,8 @@ public final class BedWarsSession {
                 pState != null ? pState.getFinalKills() : 0,
                 pState != null ? pState.getBedsBroken() : 0,
                 pState != null ? pState.getRespawnSecondsCeil() : 0,
-                teams
+                teams,
+                extra
         );
     }
 

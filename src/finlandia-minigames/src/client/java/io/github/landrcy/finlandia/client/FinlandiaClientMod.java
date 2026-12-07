@@ -24,7 +24,7 @@ public final class FinlandiaClientMod implements ClientModInitializer {
 
         HudElementRegistry.attachElementBefore(
                 VanillaHudElements.CHAT,
-                FinlandiaMod.id("left_server_panel"),
+                FinlandiaMod.id("right_server_panel"),
                 FinlandiaHudRenderer::render
         );
     }
