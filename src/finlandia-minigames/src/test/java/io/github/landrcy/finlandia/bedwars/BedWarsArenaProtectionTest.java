@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BedWarsArenaProtectionTest {
@@ -75,5 +76,36 @@ class BedWarsArenaProtectionTest {
         assertEquals(BedWarsTeamColor.RED, arena.getBedOwnerAt(new BlockPos(0, 121, -36)).orElseThrow());
         assertEquals(BedWarsTeamColor.RED, arena.getBedOwnerAt(new BlockPos(0, 121, -35)).orElseThrow());
         assertTrue(arena.getBedOwnerAt(new BlockPos(0, 121, -20)).isEmpty());
+    }
+
+    @Test
+    void surroundsArenaWithNothingBlockBorderAndDeniesPlacementOnBorder() {
+        BedWarsArena arena = sampleArena();
+
+        // All 6 faces of the Nothing Block shell are detected and deny block placement
+        BlockPos[] borderSamples = {
+                new BlockPos(arena.getBorderMinX(), 120, 0),
+                new BlockPos(arena.getBorderMaxX(), 120, 0),
+                new BlockPos(0, arena.getBorderMinY(), 0),
+                new BlockPos(0, arena.getBorderMaxY(), 0),
+                new BlockPos(0, 120, arena.getBorderMinZ()),
+                new BlockPos(0, 120, arena.getBorderMaxZ())
+        };
+        for (BlockPos borderPos : borderSamples) {
+            assertTrue(arena.isOnNothingBorder(borderPos), "Expected border shell at " + borderPos);
+            assertFalse(arena.isInsideNothingBorder(borderPos), "Border shell is not strictly inside at " + borderPos);
+            assertTrue(arena.getPlacementDenialReason(borderPos).isPresent(), "Must deny building on Nothing Block border");
+        }
+
+        // Mid, outer team island back wall, and overhead waiting lobby are strictly inside the Nothing Block box
+        assertTrue(arena.isInsideNothingBorder(new BlockPos(0, 120, 0)));
+        assertTrue(arena.isInsideNothingBorder(new BlockPos(0, 124, -47)));
+        assertTrue(arena.isInsideNothingBorder(new BlockPos(0, 120 + BedWarsArena.LOBBY_OFFSET_Y + 3, 0)));
+
+        // Outside the Nothing Block box is also denied
+        BlockPos outside = new BlockPos(arena.getBorderMaxX() + 1, 120, 0);
+        assertFalse(arena.isOnNothingBorder(outside));
+        assertFalse(arena.isInsideNothingBorder(outside));
+        assertTrue(arena.getPlacementDenialReason(outside).isPresent());
     }
 }

@@ -23,6 +23,10 @@ public final class PlayerStateStore {
         player.removeAllEffects();
         player.getInventory().clearContent();
         player.setGameMode(mode);
+        boolean allowFlight = (mode == GameType.CREATIVE || mode == GameType.SPECTATOR);
+        player.getAbilities().mayfly = allowFlight;
+        player.getAbilities().flying = (mode == GameType.SPECTATOR);
+        player.onUpdateAbilities();
         player.setHealth(player.getMaxHealth());
         player.getFoodData().setFoodLevel(20);
         player.getFoodData().setSaturation(20.0f);

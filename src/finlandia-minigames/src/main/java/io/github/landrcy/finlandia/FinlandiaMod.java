@@ -1,5 +1,6 @@
 package io.github.landrcy.finlandia;
 
+import io.github.landrcy.finlandia.block.FinlandiaBlocks;
 import io.github.landrcy.finlandia.command.FinlandiaCommands;
 import io.github.landrcy.finlandia.hub.FinlandiaArcadeManager;
 import io.github.landrcy.finlandia.network.ServerHudSyncPayload;
@@ -24,7 +25,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Common/Server entrypoint for • finlandia • Minigames v2.0.0 (Minecraft 26.3 Fabric).
+ * Common/Server entrypoint for • finlandia • Minigames v2.0.1 (Minecraft 26.3 Fabric).
  */
 public final class FinlandiaMod implements ModInitializer {
 
@@ -38,7 +39,7 @@ public final class FinlandiaMod implements ModInitializer {
         return FabricLoader.getInstance()
                 .getModContainer(MOD_ID)
                 .map(c -> c.getMetadata().getVersion().getFriendlyString())
-                .orElse("2.0.0");
+                .orElse("2.0.1");
     }
 
     public static Identifier id(String path) {
@@ -53,6 +54,9 @@ public final class FinlandiaMod implements ModInitializer {
     public void onInitialize() {
         LOGGER.info("Initializing • {} • Minigames v{} ({} games)",
                 SERVER_NAME, getModVersion(), ARCADE.getGames().size());
+
+        // 0. Register Custom Blocks & Items (Nothing Block border)
+        FinlandiaBlocks.register();
 
         // 1. Register Server -> Client HUD Sync Packet
         PayloadTypeRegistry.clientboundPlay().register(ServerHudSyncPayload.TYPE, ServerHudSyncPayload.CODEC);
@@ -82,7 +86,7 @@ public final class FinlandiaMod implements ModInitializer {
             return ARCADE.onUseEntity(sp, entity);
         });
 
-        // 6. Protect Villagers & Holograms from Attack
+        // 6. Protect Villagers, Holograms & Block Ghost Attacks
         AttackEntityCallback.EVENT.register((player, level, hand, entity, hitResult) -> {
             if (level.isClientSide() || !(player instanceof ServerPlayer sp)) {
                 return InteractionResult.PASS;
@@ -90,7 +94,7 @@ public final class FinlandiaMod implements ModInitializer {
             return ARCADE.onAttackEntity(sp, entity);
         });
 
-        // 7. Block Placement Protection, Dungeon Doors & TNT Auto-Ignite
+        // 7. Block Placement Protection, Fireball Block-Click Intercept, Dungeon Doors & TNT Auto-Ignite
         UseBlockCallback.EVENT.register((player, level, hand, hitResult) -> {
             if (level.isClientSide() || !(player instanceof ServerPlayer sp)) {
                 return InteractionResult.PASS;
@@ -114,12 +118,19 @@ public final class FinlandiaMod implements ModInitializer {
             return ARCADE.onBeforeBlockBreak(sp, pos);
         });
 
-        // 10. Combat, Friendly Fire & Seamless Minigame Death/Respawn Handling
+        // 10. Combat, Friendly Fire & Post-Armor Lethal Death Interception
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
             if (!(entity instanceof ServerPlayer sp)) {
                 return true;
             }
             return ARCADE.onAllowDamage(sp, source, amount);
+        });
+
+        ServerLivingEntityEvents.ALLOW_DEATH.register((entity, source, damageAmount) -> {
+            if (!(entity instanceof ServerPlayer sp)) {
+                return true;
+            }
+            return ARCADE.onAllowDeath(sp, source, damageAmount);
         });
 
         // 11. PvE Mob & Boss Kills (Dungeon of the Arbalist)

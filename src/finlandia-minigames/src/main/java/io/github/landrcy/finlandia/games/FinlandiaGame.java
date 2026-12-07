@@ -77,5 +77,9 @@ public interface FinlandiaGame {
         return isActive();
     }
 
+    default boolean onAllowDeath(ServerPlayer victim, DamageSource source, float damageAmount) {
+        return true;
+    }
+
     default void onLivingDeath(LivingEntity entity, DamageSource source, MinecraftServer server) {}
 }

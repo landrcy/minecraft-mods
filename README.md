@@ -7,7 +7,7 @@ Ready-to-drop **NeoForge 1.21.1** `.jar` builds, Blockbench 4.10 models, and ful
 - **`mods/nanomultitool-2.3.0.jar`** — **Nano Multi-Tool v2.3.0**: diagonal two-handed axe-chopping stance (one hand top of handle, one hand bottom, sculpted 3D side profile clearly visible), hand-locked non-floating Compound Bow / MEGA Railbow showing bow side, true additive ambient crimson plasma bloom (`RenderType.eyes`), 0.55s pause-in-place visible morph animation, keeps last form, and 7 heavy metallic sci-fi `.ogg` sounds.
 - **`mods/techhand-1.0.0.jar`** — **Tech Hand v1.0.0**: equippable cybernetic 5-finger robotic hands with translucent glass chambers and a dual-gyro rotating radioactive core in the left hand.
 - **`mods/minigames-0.1.0-mc26.3-paper.jar`** — **Minigames Framework v0.1.0 (Minecraft 26.3 / Paper — 100% Server-Side)**: modular server-side minigame framing for vanilla Java 26.3 clients featuring a pluggable `Minigame`/`GameTypeRegistry` API, `WAITING -> STARTING -> ACTIVE -> ENDING -> RESETTING` session engine, lossless player snapshot/restore, YAML-backed arenas & bounds, automatic block rollback, per-session Adventure boss bars & sidebars, `/mg menu` server-side chest GUI, Paper Brigadier `/minigame` (`/mg`) player & admin commands, and a `template` sandbox game.
-- **`mods/finlandia-minigames-2.0.0-mc26.3-fabric.jar`** — **• finlandia • Minigames v2.0.0 (Minecraft 26.3 / Fabric — Server + Client)**: Right-side HUD panel (`• finlandia •`, green `players online:`, `version: 2.0.0`), bundled **Pure Void Dimension** (`finlandia:void_arena`), floating Void Hub + **Nether Star Game Selector** + **Lobby Start Star**, pure-void **Bed Wars**, plus 6 classic Minecraft Realms minigames rebuilt natively for MC 26.3 (**Dungeon of the Arbalist**, **Makers Wars II**, **TNT Fall**, **Beaconators**, **Missile Wars**, and **Spleef Arena**).
+- **`mods/finlandia-minigames-2.0.1-mc26.3-fabric.jar`** — **• finlandia • Minigames v2.0.1 (Minecraft 26.3 / Fabric — Server + Client)**: Right-side HUD panel (`• finlandia •`, green `players online:`, `version: 2.0.1`), bundled **Pure Void Dimension** (`finlandia:void_arena`), floating Void Hub + **Nether Star Game Selector** + **Lobby Start Star**, custom proximity-visible **`Nothing Block`** lethal red-transparent border surrounding Bed Wars (strict 3-step clear-interior → Nothing Block shell → map build), Bed Wars Fire Charge no-fire fix, Adventure Ghost Mode (fly + invisible + Weakness 255 + no item pickup), no advancements, no crafting in Bed Wars, post-armor death interception, plus 6 classic Minecraft Realms minigames rebuilt natively for MC 26.3 (**Dungeon of the Arbalist**, **Makers Wars II**, **TNT Fall**, **Beaconators**, **Missile Wars**, and **Spleef Arena**).
 
 ## Quick Download URLs (for Local/Remote Agents)
 ```bash
@@ -23,8 +23,8 @@ curl -L -o techhand-1.0.0.jar https://github.com/landrcy/minecraft-mods/raw/main
 # Minigames Framework v0.1.0 (Paper 26.3 server-side plugin)
 curl -L -o minigames-0.1.0-mc26.3-paper.jar https://github.com/landrcy/minecraft-mods/raw/main/mods/minigames-0.1.0-mc26.3-paper.jar
 
-# Finlandia Minigames v2.0.0 (Fabric 26.3 universal server + client mod)
-curl -L -o finlandia-minigames-2.0.0-mc26.3-fabric.jar https://github.com/landrcy/minecraft-mods/raw/main/mods/finlandia-minigames-2.0.0-mc26.3-fabric.jar
+# Finlandia Minigames v2.0.1 (Fabric 26.3 universal server + client mod)
+curl -L -o finlandia-minigames-2.0.1-mc26.3-fabric.jar https://github.com/landrcy/minecraft-mods/raw/main/mods/finlandia-minigames-2.0.1-mc26.3-fabric.jar
 ```
 
 ## Blockbench 4.10 Models (`models/`)

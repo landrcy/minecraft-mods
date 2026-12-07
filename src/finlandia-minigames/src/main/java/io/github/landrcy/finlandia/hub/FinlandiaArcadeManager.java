@@ -309,6 +309,14 @@ public final class FinlandiaArcadeManager {
         return !isInVoidHub(victim);
     }
 
+    public boolean onAllowDeath(ServerPlayer victim, DamageSource source, float damageAmount) {
+        FinlandiaGame game = resolveGameFor(victim.getUUID());
+        if (game != null) {
+            return game.onAllowDeath(victim, source, damageAmount);
+        }
+        return true;
+    }
+
     public void onLivingDeath(LivingEntity entity, DamageSource source, MinecraftServer server) {
         for (FinlandiaGame game : games.values()) {
             if (game.isActive()) {

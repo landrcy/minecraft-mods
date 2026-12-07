@@ -1,5 +1,6 @@
 package io.github.landrcy.finlandia.bedwars;
 
+import io.github.landrcy.finlandia.block.FinlandiaBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -16,39 +17,41 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Procedurally constructs a clean, bare-bones geometric stone BedWars arena suspended in the air:
- * <ul>
- *     <li>4 symmetrical Team Base islands (Stone Bricks, Smooth Stone, Polished Andesite, Deepslate Bricks)</li>
- *     <li>4 diagonal Diamond Generator islands (octagonal stone + Diamond Block pedestal)</li>
- *     <li>1 central Mid island (geometric stone arena ring + pillars + 2 Emerald Generators)</li>
- *     <li>1 overhead temporary Glass &amp; Smooth-Stone Waiting Lobby box</li>
- * </ul>
+ * Procedurally constructs a clean, bare-bones geometric stone BedWars arena suspended inside a
+ * hollow {@link io.github.landrcy.finlandia.block.NothingBlock} border shell in strict 3-step order:
+ * <ol>
+ *     <li>Remove ALL blocks strictly inside the Nothing Block boundary</li>
+ *     <li>Place the 6-sided hollow Nothing Block border surrounding the arena</li>
+ *     <li>Construct the BedWars map (Mid, 4 Diamond Islands, 4 Team Islands, Beds &amp; Waiting Lobby)</li>
+ * </ol>
  */
 public final class BedWarsMapBuilder {
+
+    private static final int FAST_PLACE_FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
 
     private BedWarsMapBuilder() {}
 
     /**
-     * Builds the full stone-shape BedWars arena at {@code center} and returns its populated {@link BedWarsArena}.
+     * Builds the full stone-shape BedWars arena at {@code center} using the strict 3-step sequence:
+     * clear interior -> place Nothing Block border shell -> build BedWars map.
      */
     public static BedWarsArena buildArena(ServerLevel level, String name, BlockPos center) {
-        // Clear build air envelope first so existing terrain never collides with islands
-        clearAirEnvelope(level, center);
+        // STEP 1: Remove ALL blocks inside of the Nothing Block box first!
+        clearInteriorInsideBorder(level, center);
 
-        // 1. Build Central Mid Island + 2 Emerald Generators
+        // STEP 2: Add the complete hollow Nothing Block border shell surrounding the BedWars map!
+        buildNothingBlockBorder(level, center);
+
+        // STEP 3: Build the BedWars map (Mid Island, 4 Diamond Islands, 4 Team Islands, Waiting Lobby)!
         List<BlockPos> emeraldGens = buildMidIsland(level, center);
-
-        // 2. Build 4 Diagonal Diamond Islands
         List<BlockPos> diamondGens = buildDiamondIslands(level, center);
 
-        // 3. Build 4 Cardinal Team Base Islands
         Map<BedWarsTeamColor, BedWarsArena.TeamBase> bases = new EnumMap<>(BedWarsTeamColor.class);
         for (BedWarsTeamColor team : BedWarsTeamColor.values()) {
             BedWarsArena.TeamBase base = buildTeamIsland(level, center, team);
             bases.put(team, base);
         }
 
-        // 4. Build Overhead Waiting Lobby Box
         buildWaitingLobby(level, center);
 
         Vec3 lobbySpawn = new Vec3(
@@ -114,11 +117,14 @@ public final class BedWarsMapBuilder {
     }
 
     /**
-     * Removes all blocks placed by players during the match and restores all 4 team beds.
+     * Removes all blocks placed by players during the match, repairs the Nothing Block shell if needed,
+     * restores all 4 team beds, and rebuilds the Waiting Lobby.
      */
     public static void resetArenaBlocks(ServerLevel level, BedWarsArena arena) {
         for (BlockPos pos : arena.getPlayerPlacedBlocks()) {
-            level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+            if (!arena.isOnNothingBorder(pos)) {
+                level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+            }
         }
         arena.clearPlayerPlacedTracking();
         restoreBeds(level, arena);
@@ -131,25 +137,79 @@ public final class BedWarsMapBuilder {
         }
     }
 
-    private static void clearAirEnvelope(ServerLevel level, BlockPos center) {
-        int cx = center.getX();
-        int cy = center.getY();
-        int cz = center.getZ();
-        // Fast selective clear around islands, mid, diamond islands, and sky lobby
-        clearBox(level, cx - 14, cy - 10, cz - 14, cx + 14, cy + 14, cz + 14);
-        clearBox(level, cx - 8, cy + BedWarsArena.LOBBY_OFFSET_Y - 1, cz - 8,
-                cx + 8, cy + BedWarsArena.LOBBY_OFFSET_Y + 6, cz + 8);
-        for (BedWarsTeamColor team : BedWarsTeamColor.values()) {
-            Direction d = team.getIslandDirection();
-            int ix = cx + d.getStepX() * BedWarsArena.ISLAND_DISTANCE;
-            int iz = cz + d.getStepZ() * BedWarsArena.ISLAND_DISTANCE;
-            clearBox(level, ix - 11, cy - 10, iz - 11, ix + 11, cy + 12, iz + 11);
+    /**
+     * STEP 1: Removes every non-air block strictly inside the Nothing Block boundary box.
+     */
+    private static void clearInteriorInsideBorder(ServerLevel level, BlockPos center) {
+        int r = BedWarsArena.BORDER_RADIUS;
+        int minX = center.getX() - r + 1;
+        int maxX = center.getX() + r - 1;
+        int minY = center.getY() + BedWarsArena.BORDER_MIN_Y_OFFSET + 1;
+        int maxY = center.getY() + BedWarsArena.BORDER_MAX_Y_OFFSET - 1;
+        int minZ = center.getZ() - r + 1;
+        int maxZ = center.getZ() + r - 1;
+        clearBox(level, minX, minY, minZ, maxX, maxY, maxZ);
+    }
+
+    /**
+     * STEP 2: Places the 6-sided hollow {@link io.github.landrcy.finlandia.block.NothingBlock} shell
+     * surrounding the entire BedWars map (bottom void floor, 4 side walls, top ceiling).
+     */
+    public static void buildNothingBlockBorder(ServerLevel level, BlockPos center) {
+        if (FinlandiaBlocks.NOTHING_BLOCK == null) {
+            return;
         }
-        int dd = BedWarsArena.DIAMOND_DISTANCE;
-        int[][] diags = {{dd, dd}, {dd, -dd}, {-dd, dd}, {-dd, -dd}};
-        for (int[] off : diags) {
-            clearBox(level, cx + off[0] - 6, cy - 7, cz + off[1] - 6,
-                    cx + off[0] + 6, cy + 8, cz + off[1] + 6);
+        BlockState nothing = FinlandiaBlocks.NOTHING_BLOCK.defaultBlockState();
+        int r = BedWarsArena.BORDER_RADIUS;
+        int minX = center.getX() - r;
+        int maxX = center.getX() + r;
+        int minY = center.getY() + BedWarsArena.BORDER_MIN_Y_OFFSET;
+        int maxY = center.getY() + BedWarsArena.BORDER_MAX_Y_OFFSET;
+        int minZ = center.getZ() - r;
+        int maxZ = center.getZ() + r;
+
+        BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
+
+        // Bottom floor (y = minY) & Top ceiling (y = maxY)
+        for (int x = minX; x <= maxX; x++) {
+            for (int z = minZ; z <= maxZ; z++) {
+                m.set(x, minY, z);
+                if (!level.getBlockState(m).is(FinlandiaBlocks.NOTHING_BLOCK)) {
+                    level.setBlock(m, nothing, FAST_PLACE_FLAGS);
+                }
+                m.set(x, maxY, z);
+                if (!level.getBlockState(m).is(FinlandiaBlocks.NOTHING_BLOCK)) {
+                    level.setBlock(m, nothing, FAST_PLACE_FLAGS);
+                }
+            }
+        }
+
+        // North wall (z = minZ) & South wall (z = maxZ)
+        for (int x = minX; x <= maxX; x++) {
+            for (int y = minY + 1; y <= maxY - 1; y++) {
+                m.set(x, y, minZ);
+                if (!level.getBlockState(m).is(FinlandiaBlocks.NOTHING_BLOCK)) {
+                    level.setBlock(m, nothing, FAST_PLACE_FLAGS);
+                }
+                m.set(x, y, maxZ);
+                if (!level.getBlockState(m).is(FinlandiaBlocks.NOTHING_BLOCK)) {
+                    level.setBlock(m, nothing, FAST_PLACE_FLAGS);
+                }
+            }
+        }
+
+        // West wall (x = minX) & East wall (x = maxX)
+        for (int z = minZ + 1; z <= maxZ - 1; z++) {
+            for (int y = minY + 1; y <= maxY - 1; y++) {
+                m.set(minX, y, z);
+                if (!level.getBlockState(m).is(FinlandiaBlocks.NOTHING_BLOCK)) {
+                    level.setBlock(m, nothing, FAST_PLACE_FLAGS);
+                }
+                m.set(maxX, y, z);
+                if (!level.getBlockState(m).is(FinlandiaBlocks.NOTHING_BLOCK)) {
+                    level.setBlock(m, nothing, FAST_PLACE_FLAGS);
+                }
+            }
         }
     }
 
@@ -157,11 +217,11 @@ public final class BedWarsMapBuilder {
         BlockState air = Blocks.AIR.defaultBlockState();
         BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
         for (int x = x1; x <= x2; x++) {
-            for (int y = y1; y <= y2; y++) {
-                for (int z = z1; z <= z2; z++) {
+            for (int z = z1; z <= z2; z++) {
+                for (int y = y1; y <= y2; y++) {
                     m.set(x, y, z);
                     if (!level.getBlockState(m).isAir()) {
-                        level.setBlock(m, air, Block.UPDATE_CLIENTS);
+                        level.setBlock(m, air, FAST_PLACE_FLAGS);
                     }
                 }
             }

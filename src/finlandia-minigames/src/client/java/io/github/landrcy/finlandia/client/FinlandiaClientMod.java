@@ -7,9 +7,11 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 
 /**
- * Client entrypoint registering the Finlandia left-side HUD overlay and server sync receiver.
+ * Client entrypoint registering the Finlandia right-side HUD overlay, server sync receiver,
+ * and 5-block proximity renderer for Nothing Blocks.
  */
 public final class FinlandiaClientMod implements ClientModInitializer {
 
@@ -27,5 +29,7 @@ public final class FinlandiaClientMod implements ClientModInitializer {
                 FinlandiaMod.id("right_server_panel"),
                 FinlandiaHudRenderer::render
         );
+
+        LevelRenderEvents.COLLECT_SUBMITS.register(NothingBlockClientRenderer::collect);
     }
 }

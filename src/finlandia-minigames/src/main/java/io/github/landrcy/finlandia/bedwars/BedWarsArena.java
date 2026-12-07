@@ -22,9 +22,12 @@ public final class BedWarsArena {
 
     public static final int ISLAND_DISTANCE = 40;
     public static final int DIAMOND_DISTANCE = 27;
-    public static final int MAX_BUILD_RADIUS = 64;
+    public static final int BORDER_RADIUS = 56;
+    public static final int BORDER_MIN_Y_OFFSET = -22;
+    public static final int BORDER_MAX_Y_OFFSET = 44;
+    public static final int MAX_BUILD_RADIUS = 54;
     public static final int MIN_BUILD_OFFSET_Y = -12;
-    public static final int MAX_BUILD_OFFSET_Y = 26;
+    public static final int MAX_BUILD_OFFSET_Y = 28;
     public static final int VOID_OFFSET_Y = -22;
     public static final int LOBBY_OFFSET_Y = 34;
 
@@ -95,6 +98,51 @@ public final class BedWarsArena {
         return center.getY() + VOID_OFFSET_Y;
     }
 
+    public int getBorderMinX() {
+        return center.getX() - BORDER_RADIUS;
+    }
+
+    public int getBorderMaxX() {
+        return center.getX() + BORDER_RADIUS;
+    }
+
+    public int getBorderMinY() {
+        return center.getY() + BORDER_MIN_Y_OFFSET;
+    }
+
+    public int getBorderMaxY() {
+        return center.getY() + BORDER_MAX_Y_OFFSET;
+    }
+
+    public int getBorderMinZ() {
+        return center.getZ() - BORDER_RADIUS;
+    }
+
+    public int getBorderMaxZ() {
+        return center.getZ() + BORDER_RADIUS;
+    }
+
+    /** Returns true if {@code pos} lies on the hollow 6-sided Nothing Block border shell. */
+    public boolean isOnNothingBorder(BlockPos pos) {
+        int x = pos.getX();
+        int y = pos.getY();
+        int z = pos.getZ();
+        int minX = getBorderMinX(), maxX = getBorderMaxX();
+        int minY = getBorderMinY(), maxY = getBorderMaxY();
+        int minZ = getBorderMinZ(), maxZ = getBorderMaxZ();
+        if (x < minX || x > maxX || y < minY || y > maxY || z < minZ || z > maxZ) {
+            return false;
+        }
+        return x == minX || x == maxX || y == minY || y == maxY || z == minZ || z == maxZ;
+    }
+
+    /** Returns true if {@code pos} is strictly inside the Nothing Block border box. */
+    public boolean isInsideNothingBorder(BlockPos pos) {
+        return pos.getX() > getBorderMinX() && pos.getX() < getBorderMaxX()
+                && pos.getY() > getBorderMinY() && pos.getY() < getBorderMaxY()
+                && pos.getZ() > getBorderMinZ() && pos.getZ() < getBorderMaxZ();
+    }
+
     public int getMinBuildY() {
         return center.getY() + MIN_BUILD_OFFSET_Y;
     }
@@ -153,10 +201,13 @@ public final class BedWarsArena {
 
     /**
      * Returns a non-empty denial reason if placing a block at {@code pos} violates
-     * Hypixel-style BedWars protection rules (spawn zone, near villagers, near generators,
-     * or out of vertical/horizontal arena bounds).
+     * Hypixel-style BedWars protection rules (Nothing Block border, spawn zone, near villagers,
+     * near generators, or out of vertical/horizontal arena bounds).
      */
     public Optional<String> getPlacementDenialReason(BlockPos pos) {
+        if (isOnNothingBorder(pos) || !isInsideNothingBorder(pos)) {
+            return Optional.of("You can't place blocks on or outside the Nothing Block border!");
+        }
         if (pos.getY() < getMinBuildY() || pos.getY() > getMaxBuildY()) {
             return Optional.of("Build height limit reached!");
         }

@@ -294,7 +294,9 @@ public final class BedWarsUpgradeMenu extends ChestMenu {
 
     @Override
     public boolean stillValid(Player player) {
-        return session.isActive() && session.isParticipant(player.getUUID());
+        return session.isActive()
+                && session.isParticipant(player.getUUID())
+                && !session.isGhost(player.getUUID());
     }
 
     private void executeAction(ActionKind action) {

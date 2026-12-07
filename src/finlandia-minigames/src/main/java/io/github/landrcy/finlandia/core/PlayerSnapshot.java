@@ -26,6 +26,8 @@ public final class PlayerSnapshot {
     private final float yRot;
     private final float xRot;
     private final GameType gameMode;
+    private final boolean mayfly;
+    private final boolean flying;
     private final float health;
     private final int foodLevel;
     private final float saturation;
@@ -42,6 +44,8 @@ public final class PlayerSnapshot {
             float yRot,
             float xRot,
             GameType gameMode,
+            boolean mayfly,
+            boolean flying,
             float health,
             int foodLevel,
             float saturation,
@@ -57,6 +61,8 @@ public final class PlayerSnapshot {
         this.yRot = yRot;
         this.xRot = xRot;
         this.gameMode = gameMode;
+        this.mayfly = mayfly;
+        this.flying = flying;
         this.health = health;
         this.foodLevel = foodLevel;
         this.saturation = saturation;
@@ -86,6 +92,8 @@ public final class PlayerSnapshot {
                 player.getYRot(),
                 player.getXRot(),
                 player.gameMode.getGameModeForPlayer(),
+                player.getAbilities().mayfly,
+                player.getAbilities().flying,
                 player.getHealth(),
                 player.getFoodData().getFoodLevel(),
                 player.getFoodData().getSaturationLevel(),
@@ -105,6 +113,9 @@ public final class PlayerSnapshot {
             inv.setItem(i, inventoryItems.get(i).copy());
         }
         player.setGameMode(gameMode);
+        player.getAbilities().mayfly = mayfly;
+        player.getAbilities().flying = flying;
+        player.onUpdateAbilities();
         player.setHealth(Math.max(1.0f, Math.min(health, player.getMaxHealth())));
         player.getFoodData().setFoodLevel(foodLevel);
         player.getFoodData().setSaturation(saturation);

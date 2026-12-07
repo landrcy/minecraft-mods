@@ -138,6 +138,24 @@ public final class BedWarsManager {
         return Optional.ofNullable(sessionByPlayer.get(uuid));
     }
 
+    public boolean isInBedWars(UUID uuid) {
+        BedWarsSession session = sessionByPlayer.get(uuid);
+        return session != null && session.isParticipant(uuid);
+    }
+
+    public boolean isGhost(UUID uuid) {
+        BedWarsSession session = sessionByPlayer.get(uuid);
+        return session != null && session.isGhost(uuid);
+    }
+
+    public boolean handleNothingBlockTouch(ServerPlayer player) {
+        BedWarsSession session = sessionByPlayer.get(player.getUUID());
+        if (session == null) {
+            return false;
+        }
+        return session.handleNothingBlockTouch(player);
+    }
+
     public Collection<String> getArenaNames() {
         return Collections.unmodifiableSet(sessionsByArena.keySet());
     }
@@ -150,15 +168,19 @@ public final class BedWarsManager {
 
     public void tickServer(MinecraftServer server) {
         serverTick++;
+        tickSessions();
+
+        // Sync right-side HUD panel once per second to every connected modded client
+        if (serverTick % 20L == 0L) {
+            syncHudToAll(server);
+        }
+    }
+
+    public void tickSessions() {
         for (BedWarsSession session : sessionsByArena.values()) {
             session.tick();
         }
         cleanupStalePlayerMappings();
-
-        // Sync left-side HUD panel once per second to every connected modded client
-        if (serverTick % 20L == 0L) {
-            syncHudToAll(server);
-        }
     }
 
     public void syncHudToAll(MinecraftServer server) {
@@ -202,6 +224,10 @@ public final class BedWarsManager {
                 return InteractionResult.FAIL;
             }
         }
+        BedWarsSession session = sessionByPlayer.get(player.getUUID());
+        if (session != null) {
+            return session.onAttackEntity(player, target);
+        }
         return InteractionResult.PASS;
     }
 
@@ -237,6 +263,14 @@ public final class BedWarsManager {
         return session.onAllowDamage(victim, source, amount);
     }
 
+    public boolean onAllowDeath(ServerPlayer victim, DamageSource source, float damageAmount) {
+        BedWarsSession session = sessionByPlayer.get(victim.getUUID());
+        if (session == null) {
+            return true;
+        }
+        return session.onAllowDeath(victim, source, damageAmount);
+    }
+
     public void shutdownAll() {
         for (BedWarsSession session : sessionsByArena.values()) {
             session.resetNow();
@@ -245,7 +279,7 @@ public final class BedWarsManager {
         sessionByPlayer.clear();
     }
 
-    private void cleanupStalePlayerMappings() {
+    public void cleanupStalePlayerMappings() {
         sessionByPlayer.entrySet().removeIf(entry -> !entry.getValue().isParticipant(entry.getKey()));
     }
 

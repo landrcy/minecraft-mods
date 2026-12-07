@@ -125,9 +125,7 @@ public final class BedWarsArcadeAdapter implements FinlandiaGame {
 
     @Override
     public void tick(MinecraftServer server) {
-        for (BedWarsSession session : manager.getSessions()) {
-            session.tick();
-        }
+        manager.tickSessions();
     }
 
     @Override
@@ -165,5 +163,10 @@ public final class BedWarsArcadeAdapter implements FinlandiaGame {
     @Override
     public boolean onAllowDamage(ServerPlayer victim, DamageSource source, float amount) {
         return manager.onAllowDamage(victim, source, amount);
+    }
+
+    @Override
+    public boolean onAllowDeath(ServerPlayer victim, DamageSource source, float damageAmount) {
+        return manager.onAllowDeath(victim, source, damageAmount);
     }
 }
