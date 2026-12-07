@@ -24,15 +24,16 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 54-slot custom Game Selector GUI opened by right-clicking the Nether Star.
- * Click Bed Wars or any of the 4 authentic imported maps (Makers Wars II,
- * Dungeon of the Arbalist, Island Fall, Beaconators) to warp straight in!
+ * 54-slot Game Selector GUI opened by right-clicking the {@code ★ Game Selector} Nether Star
+ * or running {@code /menu}. Displays all 11 v4.0.0 minigames + Survival Overworld + Sky Hub!
  */
 public final class GameSelectorMenu extends ChestMenu {
 
-    private static final int[] GAME_SLOTS = {11, 13, 15, 21, 23};
-    private static final int SLOT_WARP_HUB = 48;
-    private static final int SLOT_LEAVE_GAME = 50;
+    // 11 symmetric showcase slots across rows 2 & 3 (6 on row 2, 5 centered on row 3)
+    private static final int[] GAME_SLOTS = {10, 11, 12, 14, 15, 16, 20, 21, 22, 23, 24};
+    private static final int SLOT_SURVIVAL = 47;
+    private static final int SLOT_WARP_HUB = 49;
+    private static final int SLOT_LEAVE_GAME = 51;
 
     private final SimpleContainer container;
     private final ServerPlayer viewer;
@@ -50,7 +51,7 @@ public final class GameSelectorMenu extends ChestMenu {
     public static void open(ServerPlayer player, FinlandiaArcadeManager arcade) {
         player.openMenu(new SimpleMenuProvider(
                 (syncId, inv, p) -> new GameSelectorMenu(syncId, inv, new SimpleContainer(54), player, arcade),
-                Component.literal("• finlandia • Game Selector").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
+                Component.literal("• finlandia • Game Selector (11 Games)").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
         ));
     }
 
@@ -58,7 +59,6 @@ public final class GameSelectorMenu extends ChestMenu {
         container.clearContent();
         slotToGame.clear();
 
-        // Subtle dark border panes
         ItemStack border = new ItemStack(Items.STAINED_GLASS_PANE.black());
         border.set(DataComponents.CUSTOM_NAME, Component.literal(" ").withStyle(s -> s.withItalic(false)));
         for (int i = 0; i < 9; i++) {
@@ -99,12 +99,22 @@ public final class GameSelectorMenu extends ChestMenu {
             container.setItem(slot, icon);
         }
 
-        // Hub button
+        // Survival Overworld button
+        ItemStack survBtn = new ItemStack(Items.GRASS_BLOCK);
+        survBtn.set(DataComponents.CUSTOM_NAME, Component.literal("Survival Overworld")
+                .withStyle(s -> s.withItalic(false).withColor(ChatFormatting.GREEN).withBold(true)));
+        survBtn.set(DataComponents.LORE, new ItemLore(List.of(
+                Component.literal("Warp to the regular Minecraft Overworld!").withStyle(s -> s.withItalic(false).withColor(ChatFormatting.GRAY)),
+                Component.literal("Use /hub anytime to return to the Sky Hub.").withStyle(s -> s.withItalic(false).withColor(ChatFormatting.DARK_GRAY))
+        )));
+        container.setItem(SLOT_SURVIVAL, survBtn);
+
+        // Sky Hub button
         ItemStack hubBtn = new ItemStack(Items.COMPASS);
-        hubBtn.set(DataComponents.CUSTOM_NAME, Component.literal("Warp to • finlandia • Hub")
+        hubBtn.set(DataComponents.CUSTOM_NAME, Component.literal("Warp to • finlandia • Sky Hub")
                 .withStyle(s -> s.withItalic(false).withColor(ChatFormatting.AQUA).withBold(true)));
         hubBtn.set(DataComponents.LORE, new ItemLore(List.of(
-                Component.literal("Return to the main floating sky hub.").withStyle(s -> s.withItalic(false).withColor(ChatFormatting.GRAY))
+                Component.literal("Return to the Floating-Islands Sky Hub.").withStyle(s -> s.withItalic(false).withColor(ChatFormatting.GRAY))
         )));
         container.setItem(SLOT_WARP_HUB, hubBtn);
 
@@ -113,7 +123,7 @@ public final class GameSelectorMenu extends ChestMenu {
         leaveBtn.set(DataComponents.CUSTOM_NAME, Component.literal("Leave Current Game")
                 .withStyle(s -> s.withItalic(false).withColor(ChatFormatting.RED).withBold(true)));
         leaveBtn.set(DataComponents.LORE, new ItemLore(List.of(
-                Component.literal("Exit your current match & restore your items.").withStyle(s -> s.withItalic(false).withColor(ChatFormatting.GRAY))
+                Component.literal("Exit your current match & return to the Sky Hub.").withStyle(s -> s.withItalic(false).withColor(ChatFormatting.GRAY))
         )));
         container.setItem(SLOT_LEAVE_GAME, leaveBtn);
 
@@ -126,6 +136,11 @@ public final class GameSelectorMenu extends ChestMenu {
             return;
         }
         if (slotId < 54) {
+            if (slotId == SLOT_SURVIVAL) {
+                viewer.closeContainer();
+                arcade.sendToSurvival(viewer, viewer.level().getServer());
+                return;
+            }
             if (slotId == SLOT_WARP_HUB) {
                 viewer.closeContainer();
                 SoundHelper.play(viewer, SoundEvents.ENDERMAN_TELEPORT, 0.8f, 1.2f);
@@ -134,7 +149,7 @@ public final class GameSelectorMenu extends ChestMenu {
             }
             if (slotId == SLOT_LEAVE_GAME) {
                 viewer.closeContainer();
-                arcade.leaveCurrentGame(viewer, viewer.level().getServer(), false);
+                arcade.sendToHub(viewer, viewer.level().getServer());
                 return;
             }
             FinlandiaGame chosen = slotToGame.get(slotId);

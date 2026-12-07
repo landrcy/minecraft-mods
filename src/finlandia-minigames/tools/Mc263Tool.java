@@ -13,6 +13,7 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.nbt.TagParser;
 import net.minecraft.server.Bootstrap;
@@ -66,6 +67,8 @@ public class Mc263Tool {
                     Integer.parseInt(args[5]),
                     args.length > 6 ? Path.of(args[6]) : null
             );
+            case "remap-block" -> remapBlock(Path.of(args[1]), args[2], args[3]);
+            case "prune-263" -> prune263(Path.of(args[1]), Path.of(args[2]));
             default -> throw new IllegalArgumentException("Unknown command: " + args[0]);
         }
     }
@@ -494,5 +497,154 @@ public class Mc263Tool {
             }
         }
         return count;
+    }
+
+    private static void remapBlock(Path regionDir, String oldId, String newId) throws IOException {
+        List<Path> files = Files.list(regionDir)
+                .filter(p -> MCA_NAME.matcher(p.getFileName().toString()).matches())
+                .sorted(Comparator.comparing(p -> p.getFileName().toString()))
+                .toList();
+        RegionStorageInfo info = new RegionStorageInfo("remap-block", Level.OVERWORLD, "chunk");
+        int paletteChanged = 0, beRemoved = 0;
+        for (Path mca : files) {
+            Matcher m = MCA_NAME.matcher(mca.getFileName().toString());
+            m.matches();
+            int rx = Integer.parseInt(m.group(1));
+            int rz = Integer.parseInt(m.group(2));
+            try (RegionFile rf = new RegionFile(info, mca, regionDir, false)) {
+                for (int lx = 0; lx < 32; lx++) {
+                    for (int lz = 0; lz < 32; lz++) {
+                        ChunkPos cp = new ChunkPos(rx * 32 + lx, rz * 32 + lz);
+                        if (!rf.hasChunk(cp)) continue;
+                        CompoundTag chunk;
+                        try (DataInputStream in = rf.getChunkDataInputStream(cp)) {
+                            if (in == null) continue;
+                            chunk = NbtIo.read(in);
+                        }
+                        boolean changed = false;
+                        ListTag sections = chunk.getListOrEmpty("sections");
+                        for (int s = 0; s < sections.size(); s++) {
+                            CompoundTag sec = sections.getCompoundOrEmpty(s);
+                            CompoundTag bs = sec.getCompoundOrEmpty("block_states");
+                            if (bs.isEmpty()) continue;
+                            ListTag pal = bs.getListOrEmpty("palette");
+                            for (int p = 0; p < pal.size(); p++) {
+                                Tag entry = pal.get(p);
+                                if (entry instanceof StringTag st) {
+                                    if (st.value().equals(oldId)) {
+                                        pal.set(p, StringTag.valueOf(newId));
+                                        paletteChanged++;
+                                        changed = true;
+                                    }
+                                } else if (entry instanceof CompoundTag ct) {
+                                    if (oldId.equals(ct.getStringOr("id", ""))) {
+                                        ct.putString("id", newId);
+                                        paletteChanged++;
+                                        changed = true;
+                                    }
+                                    if (oldId.equals(ct.getStringOr("Name", ""))) {
+                                        ct.putString("Name", newId);
+                                        paletteChanged++;
+                                        changed = true;
+                                    }
+                                }
+                            }
+                        }
+                        // Also remove orphaned old block entities (e.g. Forge lucky:lucky_block BE)
+                        ListTag bes = chunk.getListOrEmpty("block_entities");
+                        for (int b = bes.size() - 1; b >= 0; b--) {
+                            CompoundTag be = bes.getCompoundOrEmpty(b);
+                            if (oldId.equals(be.getStringOr("id", ""))) {
+                                bes.remove(b);
+                                beRemoved++;
+                                changed = true;
+                            }
+                        }
+                        if (changed) {
+                            try (DataOutputStream out = rf.getChunkDataOutputStream(cp)) {
+                                NbtIo.write(chunk, out);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        System.out.println("remap-block(" + oldId + " -> " + newId + "): paletteEntries=" + paletteChanged + ", orphanedBlockEntitiesRemoved=" + beRemoved);
+    }
+
+    private static void prune263(Path srcDir, Path dstDir) throws IOException {
+        Files.createDirectories(dstDir);
+        List<Path> files = Files.list(srcDir)
+                .filter(p -> MCA_NAME.matcher(p.getFileName().toString()).matches())
+                .sorted(Comparator.comparing(p -> p.getFileName().toString()))
+                .toList();
+        RegionStorageInfo info = new RegionStorageInfo("prune-263", Level.OVERWORLD, "chunk");
+        int totalChunks = 0, keptChunks = 0, keptFiles = 0;
+        for (Path mca : files) {
+            Matcher m = MCA_NAME.matcher(mca.getFileName().toString());
+            m.matches();
+            int rx = Integer.parseInt(m.group(1));
+            int rz = Integer.parseInt(m.group(2));
+            List<ChunkPos> keepList = new ArrayList<>();
+            Map<ChunkPos, CompoundTag> keptData = new HashMap<>();
+            try (RegionFile rf = new RegionFile(info, mca, srcDir, false)) {
+                for (int lx = 0; lx < 32; lx++) {
+                    for (int lz = 0; lz < 32; lz++) {
+                        ChunkPos cp = new ChunkPos(rx * 32 + lx, rz * 32 + lz);
+                        if (!rf.hasChunk(cp)) continue;
+                        totalChunks++;
+                        CompoundTag chunk;
+                        try (DataInputStream in = rf.getChunkDataInputStream(cp)) {
+                            if (in == null) continue;
+                            chunk = NbtIo.read(in);
+                        }
+                        if (hasNonAirBlockOrBe(chunk)) {
+                            keepList.add(cp);
+                            keptData.put(cp, chunk);
+                        }
+                    }
+                }
+            }
+            if (!keepList.isEmpty()) {
+                Path outMca = dstDir.resolve(mca.getFileName());
+                Files.deleteIfExists(outMca);
+                try (RegionFile outRf = new RegionFile(info, outMca, dstDir, false)) {
+                    for (ChunkPos cp : keepList) {
+                        try (DataOutputStream out = outRf.getChunkDataOutputStream(cp)) {
+                            NbtIo.write(keptData.get(cp), out);
+                        }
+                    }
+                }
+                keptChunks += keepList.size();
+                keptFiles++;
+            }
+        }
+        System.out.println("prune-263: kept " + keptChunks + "/" + totalChunks + " chunks across " + keptFiles + "/" + files.size() + " mca files into " + dstDir);
+    }
+
+    private static boolean hasNonAirBlockOrBe(CompoundTag chunk) {
+        if (!chunk.getListOrEmpty("block_entities").isEmpty()) {
+            return true;
+        }
+        ListTag sections = chunk.getListOrEmpty("sections");
+        for (int s = 0; s < sections.size(); s++) {
+            CompoundTag sec = sections.getCompoundOrEmpty(s);
+            CompoundTag bs = sec.getCompoundOrEmpty("block_states");
+            if (bs.isEmpty()) continue;
+            ListTag pal = bs.getListOrEmpty("palette");
+            for (int p = 0; p < pal.size(); p++) {
+                Tag entry = pal.get(p);
+                String name = "";
+                if (entry instanceof StringTag st) {
+                    name = st.value();
+                } else if (entry instanceof CompoundTag ct) {
+                    name = ct.getStringOr("id", ct.getStringOr("Name", ""));
+                }
+                if (!name.isEmpty() && !name.equals("minecraft:air") && !name.equals("minecraft:cave_air") && !name.equals("minecraft:void_air")) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 }

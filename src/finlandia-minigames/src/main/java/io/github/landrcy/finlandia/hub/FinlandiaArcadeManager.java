@@ -39,15 +39,20 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Master controller for the • finlandia • Void Hub, Nether Star Game Selector,
- * custom Void Bed Wars, and the 4 authentic imported Realms/Community minigame maps.
+ * Master controller for the • finlandia • v4.0.0 Grand Floating-Islands Sky Hub,
+ * walk-in island portals, island Villager NPCs, Nether Star Game Selector,
+ * Survival Overworld portal, Void Bed Wars, and all 10 authentic imported minigame maps.
  */
 public final class FinlandiaArcadeManager {
 
+    private static final long PORTAL_COOLDOWN_TICKS = 50L;
+
     private final PlayerStateStore sharedStates = new PlayerStateStore();
+    private final PlayerStateStore survivalStates = new PlayerStateStore();
     private final BedWarsManager bedWarsManager = new BedWarsManager();
     private final Map<String, FinlandiaGame> games = new LinkedHashMap<>();
     private final Map<UUID, FinlandiaGame> playerGames = new LinkedHashMap<>();
+    private final Map<UUID, Long> portalCooldownUntil = new java.util.HashMap<>();
     private long serverTick = 0L;
 
     public FinlandiaArcadeManager() {
@@ -74,9 +79,17 @@ public final class FinlandiaArcadeManager {
             return Optional.empty();
         }
         String key = id.trim().toLowerCase(Locale.ROOT);
-        if ("tntfall".equals(key)) {
-            key = "islandfall";
-        }
+        key = switch (key) {
+            case "tntfall" -> "islandfall";
+            case "pof", "pillarsoffortune", "pillars_of_fortune" -> "pillars";
+            case "lp", "lucky", "lucky_pillars", "luckyblockpillars" -> "luckypillars";
+            case "ultimatespleef" -> "spleef";
+            case "elytra", "elytra_race" -> "elytrarace";
+            case "hns", "hideandseek", "mob_hide_and_seek", "mobhunt" -> "mobhide";
+            case "ph", "prop_hunt" -> "prophunt";
+            case "mm", "murder", "murder_mystery", "backstabbed" -> "murdermystery";
+            default -> key;
+        };
         return Optional.ofNullable(games.get(key));
     }
 
@@ -84,51 +97,104 @@ public final class FinlandiaArcadeManager {
         return Collections.unmodifiableSet(games.keySet());
     }
 
-    // --- Hub & Joining ---
+    // --- Grand Sky Hub, Survival Overworld & Joining ---
 
     public void onPlayerConnect(ServerPlayer player, MinecraftServer server) {
-        ensurePlayerHasMenuStar(player);
-        syncHudToAll(server);
+        // Save regular Survival world snapshot before auto-spawning on the Grand Sky Hub!
+        if (isInRegularVanillaDimension(player)) {
+            survivalStates.captureOrUpdate(player);
+        }
+        sendToHub(player, server);
         player.sendSystemMessage(Component.literal("Welcome to ").withStyle(ChatFormatting.GRAY)
                 .append(Component.literal("• " + FinlandiaMod.SERVER_NAME + " •").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD))
-                .append(Component.literal(" v" + FinlandiaMod.getModVersion() + "! Right-click your ").withStyle(ChatFormatting.GRAY))
+                .append(Component.literal(" v" + FinlandiaMod.getModVersion() + "! Cross any Sky-Bridge, talk to an Island NPC, or right-click your ").withStyle(ChatFormatting.GRAY))
                 .append(Component.literal("★ Game Selector").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD))
-                .append(Component.literal(" star or use ").withStyle(ChatFormatting.GRAY))
-                .append(Component.literal("/hub").withStyle(ChatFormatting.YELLOW))
-                .append(Component.literal(".").withStyle(ChatFormatting.GRAY)));
+                .append(Component.literal(" star (or ").withStyle(ChatFormatting.GRAY))
+                .append(Component.literal("/survival").withStyle(ChatFormatting.GREEN))
+                .append(Component.literal(").").withStyle(ChatFormatting.GRAY)));
     }
 
     public void sendToHub(ServerPlayer player, MinecraftServer server) {
+        if (isInRegularVanillaDimension(player) && !isInAnyGame(player.getUUID())) {
+            survivalStates.captureOrUpdate(player);
+        }
         leaveCurrentGame(player, server, true);
+        sharedStates.discard(player.getUUID());
         ServerLevel voidLevel = FinlandiaWorlds.getVoidLevel(server);
         HubBuilder.ensureHubBuilt(voidLevel);
 
         Vec3 hubSpawn = HubBuilder.getSpawnPos();
+        player.removeAllEffects();
+        player.getInventory().clearContent();
         player.setGameMode(GameType.ADVENTURE);
         player.setHealth(player.getMaxHealth());
         player.getFoodData().setFoodLevel(20);
+        player.getFoodData().setSaturation(20.0f);
+        player.clearFire();
+        player.fallDistance = 0.0;
+        portalCooldownUntil.put(player.getUUID(), serverTick + PORTAL_COOLDOWN_TICKS);
         player.teleportTo(voidLevel, hubSpawn.x, hubSpawn.y, hubSpawn.z, Set.of(), 180.0f, 0.0f, true);
         ensurePlayerHasMenuStar(player);
 
         SoundHelper.sendTitle(
                 player,
                 Component.literal("• " + FinlandiaMod.SERVER_NAME + " •").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
-                Component.literal("Right-click the ★ Nether Star to choose a game!").withStyle(ChatFormatting.AQUA),
+                Component.literal("11 Minigames + Survival • Walk a Sky-Bridge or use ★ Star!").withStyle(ChatFormatting.AQUA),
                 5, 45, 10
         );
         SoundHelper.play(player, SoundEvents.ENDERMAN_TELEPORT, 0.8f, 1.2f);
         syncHudToAll(server);
     }
 
+    public void sendToSurvival(ServerPlayer player, MinecraftServer server) {
+        leaveCurrentGame(player, server, true);
+        sharedStates.discard(player.getUUID());
+        portalCooldownUntil.put(player.getUUID(), serverTick + PORTAL_COOLDOWN_TICKS);
+
+        if (survivalStates.hasSnapshot(player.getUUID())) {
+            survivalStates.restore(player, server);
+        } else {
+            ServerLevel overworld = server.overworld();
+            BlockPos spawn = overworld.getRespawnData().pos();
+            int safeY = Math.max(overworld.getMinY() + 1,
+                    overworld.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                            spawn.getX(), spawn.getZ()));
+            player.getInventory().clearContent();
+            player.removeAllEffects();
+            player.setGameMode(GameType.SURVIVAL);
+            player.setHealth(player.getMaxHealth());
+            player.getFoodData().setFoodLevel(20);
+            player.teleportTo(overworld, spawn.getX() + 0.5, safeY + 0.5, spawn.getZ() + 0.5, Set.of(), 0.0f, 0.0f, true);
+        }
+
+        SoundHelper.play(player, SoundEvents.ENDERMAN_TELEPORT, 0.85f, 1.0f);
+        player.sendSystemMessage(Component.literal("Warped to ").withStyle(ChatFormatting.GRAY)
+                .append(Component.literal("Survival Overworld").withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD))
+                .append(Component.literal("! Use ").withStyle(ChatFormatting.GRAY))
+                .append(Component.literal("/hub").withStyle(ChatFormatting.YELLOW))
+                .append(Component.literal(" or ").withStyle(ChatFormatting.GRAY))
+                .append(Component.literal("/menu").withStyle(ChatFormatting.AQUA))
+                .append(Component.literal(" anytime to return to the Sky Hub.").withStyle(ChatFormatting.GRAY)));
+        syncHudToAll(server);
+    }
+
     public boolean joinGame(ServerPlayer player, String gameId, MinecraftServer server) {
+        if (HubBuilder.TARGET_SURVIVAL.equalsIgnoreCase(gameId)) {
+            sendToSurvival(player, server);
+            return true;
+        }
         Optional<FinlandiaGame> targetOpt = getGame(gameId);
         if (targetOpt.isEmpty()) {
             player.sendSystemMessage(Component.literal("Unknown minigame: " + gameId).withStyle(ChatFormatting.RED));
             return false;
         }
+        if (isInRegularVanillaDimension(player) && !isInAnyGame(player.getUUID())) {
+            survivalStates.captureOrUpdate(player);
+        }
         // Automatically exit any prior game cleanly before warping into the new one
         leaveCurrentGame(player, server, true);
 
+        portalCooldownUntil.put(player.getUUID(), serverTick + PORTAL_COOLDOWN_TICKS);
         FinlandiaGame target = targetOpt.get();
         if (target.join(player, server)) {
             playerGames.put(player.getUUID(), target);
@@ -138,17 +204,31 @@ public final class FinlandiaArcadeManager {
         return false;
     }
 
+    public void onPlayerDisconnect(ServerPlayer player, MinecraftServer server) {
+        leaveCurrentGame(player, server, false);
+        // Restore any saved Survival Overworld inventory before playerdata saves to disk
+        // so singleplayer quit / server restart NEVER loses a player's Survival gear!
+        if (survivalStates.hasSnapshot(player.getUUID())) {
+            survivalStates.restore(player, server);
+        }
+        portalCooldownUntil.remove(player.getUUID());
+    }
+
     public void leaveCurrentGame(ServerPlayer player, MinecraftServer server, boolean silent) {
         FinlandiaGame game = playerGames.remove(player.getUUID());
         if (game != null) {
             game.leave(player, server, silent);
-            ensurePlayerHasMenuStar(player);
+            if (!isInRegularVanillaDimension(player)) {
+                ensurePlayerHasMenuStar(player);
+            }
             syncHudToAll(server);
             return;
         }
         // Also handle players who joined a custom named /bw arena directly
         if (bedWarsManager.leaveArena(player, silent)) {
-            ensurePlayerHasMenuStar(player);
+            if (!isInRegularVanillaDimension(player)) {
+                ensurePlayerHasMenuStar(player);
+            }
             syncHudToAll(server);
         } else if (!silent) {
             player.sendSystemMessage(Component.literal("You are not currently in a minigame.").withStyle(ChatFormatting.GRAY));
@@ -169,7 +249,7 @@ public final class FinlandiaArcadeManager {
         player.containerMenu.broadcastChanges();
     }
 
-    // --- Server Tick & Live Right-Side HUD Sync ---
+    // --- Server Tick, Walk-In Portals & Live Right-Side HUD Sync ---
 
     public void tickServer(MinecraftServer server) {
         serverTick++;
@@ -179,17 +259,39 @@ public final class FinlandiaArcadeManager {
         // Clean out player mappings after games reset
         playerGames.entrySet().removeIf(e -> !e.getValue().isParticipant(e.getKey()));
 
-        // Keep players standing on the Finlandia Void Hub safe from falling into the void
+        // Keep players standing on the Grand Sky Hub safe, emit portal particles, & handle walk-in portals
         ServerLevel voidLevel = server.getLevel(FinlandiaWorlds.VOID_DIMENSION);
         if (voidLevel != null) {
-            for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            boolean anyOnHub = false;
+            for (ServerPlayer player : List.copyOf(server.getPlayerList().getPlayers())) {
                 if (player.level() == voidLevel && !isInAnyGame(player.getUUID())) {
+                    anyOnHub = true;
                     player.getFoodData().setFoodLevel(20);
                     if (player.getY() < FinlandiaWorlds.HUB_CENTER.getY() - 18) {
                         Vec3 hubSpawn = HubBuilder.getSpawnPos();
                         player.teleportTo(voidLevel, hubSpawn.x, hubSpawn.y, hubSpawn.z, Set.of(), 180.0f, 0.0f, true);
+                        continue;
+                    }
+                    // Walk-in shimmering island portal detection (with warp cooldown)
+                    long cooldown = portalCooldownUntil.getOrDefault(player.getUUID(), 0L);
+                    if (serverTick >= cooldown) {
+                        Vec3 feetMid = player.position().add(0.0, 0.6, 0.0);
+                        for (HubBuilder.IslandPortal portal : HubBuilder.getPortals()) {
+                            if (portal.triggerBox().contains(feetMid)) {
+                                portalCooldownUntil.put(player.getUUID(), serverTick + PORTAL_COOLDOWN_TICKS);
+                                if (HubBuilder.TARGET_SURVIVAL.equals(portal.targetId())) {
+                                    sendToSurvival(player, server);
+                                } else {
+                                    joinGame(player, portal.targetId(), server);
+                                }
+                                break;
+                            }
+                        }
                     }
                 }
+            }
+            if (anyOnHub && (serverTick % 5L == 0L)) {
+                HubBuilder.emitPortalParticles(voidLevel);
             }
         }
 
@@ -268,6 +370,17 @@ public final class FinlandiaArcadeManager {
     }
 
     public InteractionResult onUseEntity(ServerPlayer player, Entity target) {
+        String npcTarget = HubBuilder.getNpcTarget(target);
+        if (npcTarget != null && isInVoidHub(player)) {
+            MinecraftServer server = player.level().getServer();
+            SoundHelper.play(player, SoundEvents.UI_BUTTON_CLICK, 0.8f, 1.3f);
+            if (HubBuilder.TARGET_SURVIVAL.equals(npcTarget)) {
+                sendToSurvival(player, server);
+            } else {
+                joinGame(player, npcTarget, server);
+            }
+            return InteractionResult.SUCCESS;
+        }
         FinlandiaGame game = resolveGameFor(player.getUUID());
         if (game != null) {
             return game.onUseEntity(player, target);
@@ -276,6 +389,9 @@ public final class FinlandiaArcadeManager {
     }
 
     public InteractionResult onAttackEntity(ServerPlayer player, Entity target) {
+        if (target.entityTags().contains("finlandia_hub_entity")) {
+            return InteractionResult.FAIL;
+        }
         FinlandiaGame game = resolveGameFor(player.getUUID());
         if (game != null) {
             return game.onAttackEntity(player, target);
@@ -343,7 +459,15 @@ public final class FinlandiaArcadeManager {
             game.forceStop(server);
         }
         bedWarsManager.shutdownAll();
+        if (server != null && server.getPlayerList() != null) {
+            for (ServerPlayer player : List.copyOf(server.getPlayerList().getPlayers())) {
+                if (survivalStates.hasSnapshot(player.getUUID())) {
+                    survivalStates.restore(player, server);
+                }
+            }
+        }
         playerGames.clear();
+        portalCooldownUntil.clear();
         HubBuilder.markNeedsRebuild();
     }
 
@@ -365,5 +489,12 @@ public final class FinlandiaArcadeManager {
     private boolean isInVoidHub(ServerPlayer player) {
         return player.level().dimension().equals(FinlandiaWorlds.VOID_DIMENSION)
                 && !isInAnyGame(player.getUUID());
+    }
+
+    private boolean isInRegularVanillaDimension(ServerPlayer player) {
+        var dim = player.level().dimension();
+        return dim.equals(net.minecraft.world.level.Level.OVERWORLD)
+                || dim.equals(net.minecraft.world.level.Level.NETHER)
+                || dim.equals(net.minecraft.world.level.Level.END);
     }
 }

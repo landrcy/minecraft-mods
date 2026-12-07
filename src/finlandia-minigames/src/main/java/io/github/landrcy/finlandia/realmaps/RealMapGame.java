@@ -158,17 +158,22 @@ public final class RealMapGame implements FinlandiaGame {
 
     /**
      * Places the {@code ★ Game Selector} Nether Star in an open hotbar slot without overwriting
-     * any real-map items, skipping active dungeon runs in Arbalist (where full-inventory checks run).
+     * any real-map items, skipping active combat/inventory-checked runs.
      */
     private void ensureLobbyMenuStarIfSafe(ServerPlayer player) {
         if (!player.isAlive()) {
             return;
         }
-        // Only auto-place while in Adventure lobby (not during Survival combat or Arbalist active dungeon runs)
-        if (player.gameMode.getGameModeForPlayer() != GameType.ADVENTURE) {
+        // Only auto-place while in Adventure lobby (except Lucky Pillars lobby which uses Survival to mine Lucky Blocks)
+        GameType gm = player.gameMode.getGameModeForPlayer();
+        boolean isLuckyPillars = "luckypillars".equals(spec.id());
+        if (gm != GameType.ADVENTURE && !isLuckyPillars) {
             return;
         }
         if ("arbalist".equals(spec.id()) && player.entityTags().contains("playing")) {
+            return;
+        }
+        if ("murdermystery".equals(spec.id()) && player.entityTags().contains("ingame")) {
             return;
         }
         Inventory inv = player.getInventory();
@@ -192,6 +197,8 @@ public final class RealMapGame implements FinlandiaGame {
         player.removeTag(spec.playerTag());
         server.getScoreboard().removePlayerFromTeam(player.getScoreboardName());
         player.removeAllEffects();
+        player.setGlowingTag(false);
+        player.setInvisible(false);
         server.getCustomBossEvents().getEvents().forEach(bossbar -> bossbar.removePlayer(player));
         resetAttribute(player, net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH, 20.0);
         resetAttribute(player, net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED, 0.1);

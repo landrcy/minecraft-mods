@@ -21,8 +21,14 @@ public final class FinlandiaBlocks {
     public static final ResourceKey<Block> NOTHING_BLOCK_KEY = ResourceKey.create(Registries.BLOCK, NOTHING_BLOCK_ID);
     public static final ResourceKey<Item> NOTHING_BLOCK_ITEM_KEY = ResourceKey.create(Registries.ITEM, NOTHING_BLOCK_ID);
 
+    public static final Identifier LUCKY_BLOCK_ID = FinlandiaMod.id("lucky_block");
+    public static final ResourceKey<Block> LUCKY_BLOCK_KEY = ResourceKey.create(Registries.BLOCK, LUCKY_BLOCK_ID);
+    public static final ResourceKey<Item> LUCKY_BLOCK_ITEM_KEY = ResourceKey.create(Registries.ITEM, LUCKY_BLOCK_ID);
+
     public static Block NOTHING_BLOCK;
     public static Item NOTHING_BLOCK_ITEM;
+    public static Block LUCKY_BLOCK;
+    public static Item LUCKY_BLOCK_ITEM;
 
     private FinlandiaBlocks() {}
 
@@ -46,6 +52,24 @@ public final class FinlandiaBlocks {
                 NOTHING_BLOCK_ITEM_KEY,
                 new BlockItem(NOTHING_BLOCK, new Item.Properties()
                         .setId(NOTHING_BLOCK_ITEM_KEY)
+                        .useBlockDescriptionPrefix())
+        );
+
+        LUCKY_BLOCK = Registry.register(
+                BuiltInRegistries.BLOCK,
+                LUCKY_BLOCK_KEY,
+                new LuckyBlock(BlockBehaviour.Properties.of()
+                        .setId(LUCKY_BLOCK_KEY)
+                        .strength(0.45f, 6.0f)
+                        .noLootTable()
+                        .sound(SoundType.WOOD))
+        );
+
+        LUCKY_BLOCK_ITEM = Registry.register(
+                BuiltInRegistries.ITEM,
+                LUCKY_BLOCK_ITEM_KEY,
+                new BlockItem(LUCKY_BLOCK, new Item.Properties()
+                        .setId(LUCKY_BLOCK_ITEM_KEY)
                         .useBlockDescriptionPrefix())
         );
     }

@@ -341,6 +341,8 @@ def upgrade_entity_predicate_v263(pred: dict) -> dict:
             ts_type = v.get("type", "").replace("minecraft:", "")
             sub = {sk: sv for sk, sv in v.items() if sk != "type"}
             if ts_type == "player":
+                if "looking_at" in sub and isinstance(sub["looking_at"], dict):
+                    sub["looking_at"] = upgrade_entity_predicate_v263(sub["looking_at"])
                 out["minecraft:type_specific/player"] = sub
             elif ts_type == "fishing_hook":
                 out["minecraft:type_specific/fishing_hook"] = sub
@@ -404,7 +406,7 @@ def upgrade_item_predicate_v263(pred: dict) -> dict:
 
 
 def upgrade_loot_condition_v263(cond):
-    """Convert 1.16/1.20 loot condition object or list to MC 26.3."""
+    """Convert 1.16/1.20/1.21.4 loot condition object or list to MC 26.3."""
     if isinstance(cond, list):
         if len(cond) == 1:
             return upgrade_loot_condition_v263(cond[0])
@@ -414,6 +416,8 @@ def upgrade_loot_condition_v263(cond):
     ctype = cond.get("type", cond.get("condition", ""))
     if ":" not in ctype and ctype:
         ctype = "minecraft:" + ctype
+    if ctype == "minecraft:value_check":
+        ctype = "minecraft:int_value_check"
     out = {"type": ctype}
     for k, v in cond.items():
         if k in ("condition", "type"):

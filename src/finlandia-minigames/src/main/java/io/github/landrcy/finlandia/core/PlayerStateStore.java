@@ -19,6 +19,14 @@ public final class PlayerStateStore {
         snapshots.computeIfAbsent(player.getUUID(), ignored -> PlayerSnapshot.capture(player));
     }
 
+    public void captureOrUpdate(ServerPlayer player) {
+        snapshots.put(player.getUUID(), PlayerSnapshot.capture(player));
+    }
+
+    public boolean hasSnapshot(UUID uuid) {
+        return snapshots.containsKey(uuid);
+    }
+
     public void prepareClean(ServerPlayer player, GameType mode) {
         player.removeAllEffects();
         player.getInventory().clearContent();

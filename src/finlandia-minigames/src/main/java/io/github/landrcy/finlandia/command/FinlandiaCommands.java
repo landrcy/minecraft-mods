@@ -77,7 +77,7 @@ public final class FinlandiaCommands {
             return builder.buildFuture();
         };
 
-        // /hub and /lobby -> warp to the Finlandia Void Hub + give Nether Star
+        // /hub and /lobby -> warp to the Finlandia Grand Sky Hub + give Nether Star
         Command<CommandSourceStack> hubCmd = ctx -> {
             ServerPlayer player = ctx.getSource().getPlayerOrException();
             arcade.sendToHub(player, ctx.getSource().getServer());
@@ -85,6 +85,14 @@ public final class FinlandiaCommands {
         };
         dispatcher.register(Commands.literal("hub").executes(hubCmd));
         dispatcher.register(Commands.literal("lobby").executes(hubCmd));
+
+        // /survival -> warp back to the regular Survival Overworld
+        Command<CommandSourceStack> survivalCmd = ctx -> {
+            ServerPlayer player = ctx.getSource().getPlayerOrException();
+            arcade.sendToSurvival(player, ctx.getSource().getServer());
+            return Command.SINGLE_SUCCESS;
+        };
+        dispatcher.register(Commands.literal("survival").executes(survivalCmd));
 
         // /menu -> open the Nether Star Game Selector GUI directly
         dispatcher.register(Commands.literal("menu").executes(ctx -> {
@@ -128,7 +136,7 @@ public final class FinlandiaCommands {
         // /bw commands
         dispatcher.register(buildBedWarsTree("bw", arcade, bedWars, arenaSuggestions, teamSuggestions, mapSizeSuggestions));
 
-        // /finlandia info + /finlandia bw ... + /finlandia play ... + /finlandia hub + /finlandia stopall
+        // /finlandia info + /finlandia bw ... + /finlandia play ... + /finlandia hub + /finlandia survival + /finlandia stopall
         dispatcher.register(Commands.literal("finlandia")
                 .executes(ctx -> {
                     sendServerInfo(ctx.getSource(), arcade);
@@ -139,6 +147,7 @@ public final class FinlandiaCommands {
                     return Command.SINGLE_SUCCESS;
                 }))
                 .then(Commands.literal("hub").executes(hubCmd))
+                .then(Commands.literal("survival").executes(survivalCmd))
                 .then(Commands.literal("menu").executes(ctx -> {
                     ServerPlayer player = ctx.getSource().getPlayerOrException();
                     GameSelectorMenu.open(player, arcade);
@@ -356,16 +365,18 @@ public final class FinlandiaCommands {
             names.append(g.displayName());
         }
         source.sendSuccess(() -> Component.literal("Games (" + arcade.getGames().size() + "): " + names).withStyle(ChatFormatting.GRAY), false);
-        source.sendSuccess(() -> Component.literal("Commands: /hub | /menu | /play <game> | /ready | /bw size <small|medium|large> | /leave")
+        source.sendSuccess(() -> Component.literal("Commands: /hub | /survival | /menu | /play <game> | /ready | /bw size <small|medium|large> | /leave")
                 .withStyle(ChatFormatting.YELLOW), false);
     }
 
     private static void sendBedWarsHelp(CommandSourceStack source) {
         source.sendSuccess(() -> Component.literal("• Finlandia Minigames Commands •").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD), false);
         source.sendSuccess(() -> Component.literal("  /hub (or /lobby)").withStyle(ChatFormatting.YELLOW)
-                .append(Component.literal(" - Warp to the floating void Hub with ★ Game Selector").withStyle(ChatFormatting.GRAY)), false);
+                .append(Component.literal(" - Warp to the Grand Floating-Islands Sky Hub").withStyle(ChatFormatting.GRAY)), false);
+        source.sendSuccess(() -> Component.literal("  /survival").withStyle(ChatFormatting.YELLOW)
+                .append(Component.literal(" - Warp back to the regular Survival Overworld").withStyle(ChatFormatting.GRAY)), false);
         source.sendSuccess(() -> Component.literal("  /menu (or /play <game>)").withStyle(ChatFormatting.YELLOW)
-                .append(Component.literal(" - Open the Game Selector menu").withStyle(ChatFormatting.GRAY)), false);
+                .append(Component.literal(" - Open the Game Selector menu (11 games)").withStyle(ChatFormatting.GRAY)), false);
         source.sendSuccess(() -> Component.literal("  /ready (or /bw ready)").withStyle(ChatFormatting.YELLOW)
                 .append(Component.literal(" - Toggle Ready in Bed Wars lobby (2/3 rounded up to start)").withStyle(ChatFormatting.GRAY)), false);
         source.sendSuccess(() -> Component.literal("  /bw size <small|medium|large>").withStyle(ChatFormatting.YELLOW)
@@ -374,6 +385,6 @@ public final class FinlandiaCommands {
                 .append(Component.literal(" - Exit your current minigame or real map cleanly").withStyle(ChatFormatting.GRAY)), false);
         source.sendSuccess(() -> Component.literal("  /bw").withStyle(ChatFormatting.YELLOW)
                 .append(Component.literal(" - Warp straight into pure-Void Bed Wars").withStyle(ChatFormatting.GRAY)), false);
-        source.sendSuccess(() -> Component.literal("  /finlandia star | /finlandia leave").withStyle(ChatFormatting.GOLD), false);
+        source.sendSuccess(() -> Component.literal("  /finlandia star | /finlandia survival | /finlandia leave").withStyle(ChatFormatting.GOLD), false);
     }
 }

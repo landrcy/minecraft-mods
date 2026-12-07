@@ -38,7 +38,7 @@ import java.util.stream.Stream;
  */
 public final class RealMapInstaller {
 
-    private static final String MARKER_FILE = ".finlandia_realmap_v302_installed";
+    private static final String MARKER_FILE = ".finlandia_realmap_v400_installed";
     private static final String BUNDLE_ROOT = "finlandia-maps";
     private static volatile LevelStorageSource.LevelStorageAccess lastStorageSource;
 
@@ -107,7 +107,7 @@ public final class RealMapInstaller {
                 }
 
                 Files.createDirectories(dimPath);
-                Files.writeString(marker, "v3.0.2\n", StandardCharsets.UTF_8);
+                Files.writeString(marker, "v4.0.0\n", StandardCharsets.UTF_8);
                 FinlandiaMod.LOGGER.info("Installed authentic MC 26.3 map '{}' into {} ({} files).",
                         spec.displayName(), spec.dimension().identifier(), copied);
             } catch (IOException ex) {

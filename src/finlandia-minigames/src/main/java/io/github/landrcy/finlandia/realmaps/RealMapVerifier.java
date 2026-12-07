@@ -4,6 +4,9 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.ParseResults;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import io.github.landrcy.finlandia.FinlandiaMod;
+import io.github.landrcy.finlandia.block.FinlandiaBlocks;
+import io.github.landrcy.finlandia.core.FinlandiaWorlds;
+import io.github.landrcy.finlandia.hub.HubBuilder;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -27,9 +30,11 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
- * Optional startup verification harness activated ONLY when {@code -Dfinlandia.verifyCommands=true}.
- * Parses EVERY command block across all 4 imported real-map dimensions through MC 26.3's real
- * Brigadier {@link CommandDispatcher} and verifies every map's spawn chunk is non-empty!
+ * Optional startup verification harness activated ONLY when {@code -Dfinlandia.verifyCommands=true}
+ * or {@code FINLANDIA_VERIFY_COMMANDS=true}.
+ * Verifies ALL 10 imported real-map dimensions, EVERY command block via MC 26.3 Brigadier,
+ * custom map artworks across all offset ranges, Grand Sky Hub 12 floating islands, LuckyBlock,
+ * and NothingBlock skylight transmission!
  */
 public final class RealMapVerifier {
 
@@ -55,7 +60,7 @@ public final class RealMapVerifier {
                 continue;
             }
 
-            // 1. Verify spawn area has actual imported blocks (not empty void)
+            // 1. Verify spawn area has actual imported/generated blocks (not empty void)
             BlockPos sp = BlockPos.containing(spec.spawnPos());
             int solidNearSpawn = 0;
             for (int dx = -8; dx <= 8; dx++) {
@@ -69,10 +74,32 @@ public final class RealMapVerifier {
             }
             FinlandiaMod.LOGGER.info("[VERIFY] {} spawn {} has {} non-air blocks in 17x13x17 cube.",
                     spec.displayName(), sp, solidNearSpawn);
+            if (solidNearSpawn == 0 && !"pillars".equals(spec.id())) {
+                FinlandiaMod.LOGGER.error("[VERIFY-FAIL] {} spawn {} is completely empty air!", spec.id(), sp);
+                totalFailed++;
+            }
 
-            // 2. Parse EVERY command block in this dimension's region/*.mca via real MC 26.3 Brigadier!
+            // 2. Verify init/tick/join functions resolve cleanly in MC 26.3 ServerFunctionManager
+            for (var fnId : List.of(
+                    spec.initFunction() != null ? spec.initFunction() : "",
+                    spec.tickFunction() != null ? spec.tickFunction() : "",
+                    spec.joinFunction() != null ? spec.joinFunction() : ""
+            )) {
+                if (fnId instanceof net.minecraft.resources.Identifier id) {
+                    if (server.getFunctions().get(id).isEmpty()) {
+                        FinlandiaMod.LOGGER.error("[VERIFY-FAIL] {} missing required function: {}", spec.id(), id);
+                        totalFailed++;
+                    }
+                }
+            }
+
+            // 3. Parse EVERY command block in this dimension's region/*.mca via real MC 26.3 Brigadier!
             Path regionDir = storageSource.getDimensionPath(spec.dimension()).resolve("region");
             if (!Files.isDirectory(regionDir)) {
+                if ("pillars".equals(spec.id())) {
+                    FinlandiaMod.LOGGER.info("[VERIFY] {} is pure-datapack procedural (0 bundled region files).", spec.displayName());
+                    continue;
+                }
                 FinlandiaMod.LOGGER.error("[VERIFY] No region dir at {}", regionDir);
                 totalFailed++;
                 continue;
@@ -112,7 +139,7 @@ public final class RealMapVerifier {
                                         continue;
                                     }
                                     String cmd = be.getStringOr("Command", "").trim();
-                                    if (cmd.isEmpty()) {
+                                    if (cmd.isEmpty() || cmd.startsWith("#")) {
                                         continue;
                                     }
                                     if (cmd.startsWith("/")) {
@@ -154,37 +181,64 @@ public final class RealMapVerifier {
                     spec.displayName(), mapChecked, mapFailed);
         }
 
-        // 3. Verify custom map artwork files decode cleanly in MC 26.3 (Arbalist 0..56 + Island Fall 1000..1305)
-        int[] sampleMapIds = {0, 34, 1000, 1001, 1305};
+        // 4. Verify Lucky Block Pillars actually contains native finlandia:lucky_block towers!
+        ServerLevel lpLevel = server.getLevel(FinlandiaWorlds.LUCKY_PILLARS_DIMENSION);
+        if (lpLevel != null) {
+            int luckyFound = 0;
+            for (int y = 45; y <= 64; y++) {
+                if (lpLevel.getBlockState(new BlockPos(0, y, 0)).is(FinlandiaBlocks.LUCKY_BLOCK)) {
+                    luckyFound++;
+                }
+            }
+            if (luckyFound != 20) {
+                FinlandiaMod.LOGGER.error("[VERIFY-FAIL] Lucky Block Pillars center tower has {}/20 finlandia:lucky_block!", luckyFound);
+                totalFailed++;
+            } else {
+                FinlandiaMod.LOGGER.info("[VERIFY] Lucky Block Pillars native finlandia:lucky_block center tower verified: {}/20!", luckyFound);
+            }
+        }
+
+        // 5. Verify custom map artworks across all offset bands (Arbalist 0..56, Island Fall 1000..1305, HnS 2000+, Backstabbed 4000+)
+        Path mapsDir = storageSource.getLevelDirectory().path().resolve("data/minecraft/maps");
+        int totalMapFiles = 0;
+        if (Files.isDirectory(mapsDir)) {
+            try (Stream<Path> s = Files.list(mapsDir)) {
+                totalMapFiles = (int) s.filter(p -> p.getFileName().toString().endsWith(".dat")).count();
+            } catch (Exception ignored) {}
+        }
+        int[] sampleMapIds = {0, 34, 1000, 1001, 1305, 4021, 9020};
         int mapsLoaded = 0;
         for (int mapId : sampleMapIds) {
             MapItemSavedData data = server.overworld().getMapData(new MapId(mapId));
             int nonZeroPixels = 0;
             if (data != null && data.colors != null) {
                 for (byte c : data.colors) {
-                    if (c != 0) {
-                        nonZeroPixels++;
-                    }
+                    if (c != 0) nonZeroPixels++;
                 }
             }
             if (data == null || nonZeroPixels == 0) {
-                FinlandiaMod.LOGGER.error("[VERIFY-FAIL] MapId {} failed to load or is blank (data={}, nonZeroPixels={})",
-                        mapId, data != null, nonZeroPixels);
+                FinlandiaMod.LOGGER.error("[VERIFY-FAIL] MapId {} failed to load or is blank!", mapId);
                 totalFailed++;
             } else {
                 mapsLoaded++;
             }
         }
-        FinlandiaMod.LOGGER.info("[VERIFY] Custom map artworks decoded cleanly: {}/{} samples non-blank.",
-                mapsLoaded, sampleMapIds.length);
+        FinlandiaMod.LOGGER.info("[VERIFY] Custom map artworks: {} total .dat files installed, {}/{} base samples non-blank.",
+                totalMapFiles, mapsLoaded, sampleMapIds.length);
 
-        // 4. Verify NothingBlock lets full skylight pass straight through into Bed Wars
-        var nothingState = io.github.landrcy.finlandia.block.FinlandiaBlocks.NOTHING_BLOCK.defaultBlockState();
-        boolean skyPass = nothingState.propagatesSkylightDown();
-        int lightDampening = nothingState.getLightDampening();
-        if (!skyPass || lightDampening != 0) {
-            FinlandiaMod.LOGGER.error("[VERIFY-FAIL] NothingBlock blocks skylight! propagatesSkylightDown={}, lightDampening={}",
-                    skyPass, lightDampening);
+        // 6. Verify Grand Sky Hub built all 12 floating island portals cleanly!
+        int hubPortals = HubBuilder.getPortals().size();
+        if (hubPortals != 12) {
+            FinlandiaMod.LOGGER.error("[VERIFY-FAIL] Grand Sky Hub has {} portals (expected 12)!", hubPortals);
+            totalFailed++;
+        } else {
+            FinlandiaMod.LOGGER.info("[VERIFY] Grand Sky Hub verified: {} floating island portals + NPCs active.", hubPortals);
+        }
+
+        // 7. Verify NothingBlock skylight transmission
+        var nothingState = FinlandiaBlocks.NOTHING_BLOCK.defaultBlockState();
+        if (!nothingState.propagatesSkylightDown() || nothingState.getLightDampening() != 0) {
+            FinlandiaMod.LOGGER.error("[VERIFY-FAIL] NothingBlock blocks skylight!");
             totalFailed++;
         } else {
             FinlandiaMod.LOGGER.info("[VERIFY] NothingBlock skylight check passed: propagatesSkylightDown=true, lightDampening=0.");

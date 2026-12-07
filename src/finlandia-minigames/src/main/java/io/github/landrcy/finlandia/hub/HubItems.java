@@ -35,8 +35,9 @@ public final class HubItems {
                 Component.literal("★ Game Selector").withStyle(s -> s.withItalic(false).withColor(ChatFormatting.GOLD).withBold(true))
                         .append(Component.literal(" (Right Click)").withStyle(s -> s.withItalic(false).withColor(ChatFormatting.GRAY))),
                 List.of(
-                        Component.literal("Warp to Bed Wars or authentic Realms maps:").withStyle(s -> s.withItalic(false).withColor(ChatFormatting.GRAY)),
-                        Component.literal("Makers Wars II, Arbalist, Island Fall & Beaconators!").withStyle(s -> s.withItalic(false).withColor(ChatFormatting.AQUA))
+                        Component.literal("11 Minigames + Survival Overworld!").withStyle(s -> s.withItalic(false).withColor(ChatFormatting.AQUA)),
+                        Component.literal("Bed Wars, Pillars, Lucky Pillars, Spleef, Elytra,").withStyle(s -> s.withItalic(false).withColor(ChatFormatting.GRAY)),
+                        Component.literal("Mob Hide & Seek, Prop Hunt, Murder Mystery & more!").withStyle(s -> s.withItalic(false).withColor(ChatFormatting.GRAY))
                 )
         );
     }

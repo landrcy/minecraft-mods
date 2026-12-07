@@ -28,7 +28,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Common/Server entrypoint for • finlandia • Minigames v3.0.2 (Minecraft 26.3 Fabric).
+ * Common/Server entrypoint for • finlandia • Minigames v4.0.0 (Minecraft 26.3 Fabric).
  */
 public final class FinlandiaMod implements ModInitializer {
 
@@ -42,7 +42,7 @@ public final class FinlandiaMod implements ModInitializer {
         return FabricLoader.getInstance()
                 .getModContainer(MOD_ID)
                 .map(c -> c.getMetadata().getVersion().getFriendlyString())
-                .orElse("3.0.2");
+                .orElse("4.0.0");
     }
 
     public static Identifier id(String path) {
@@ -58,18 +58,20 @@ public final class FinlandiaMod implements ModInitializer {
         LOGGER.info("Initializing • {} • Minigames v{} ({} games)",
                 SERVER_NAME, getModVersion(), ARCADE.getGames().size());
 
-        // 0. Register Custom Blocks & Items (Nothing Block border)
+        // 0. Register Custom Blocks & Items (Nothing Block border + Lucky Block)
         FinlandiaBlocks.register();
 
         // 1. Register Server -> Client HUD Sync Packet
         PayloadTypeRegistry.clientboundPlay().register(ServerHudSyncPayload.TYPE, ServerHudSyncPayload.CODEC);
 
-        // 2. Register Brigadier Commands (/hub, /lobby, /menu, /play, /leave, /bw, /finlandia)
+        // 2. Register Brigadier Commands (/hub, /lobby, /survival, /menu, /play, /leave, /bw, /finlandia)
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 FinlandiaCommands.register(dispatcher, ARCADE));
 
-        // 3. Seed Real-Map Scoreboards, Init Makers Wars II & Optional Startup Command Verification
+        // 3. Build Grand Sky Hub, Seed Real-Map Scoreboards, Init Maps & Optional Startup Verification
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+            io.github.landrcy.finlandia.hub.HubBuilder.ensureHubBuilt(
+                    io.github.landrcy.finlandia.core.FinlandiaWorlds.getVoidLevel(server));
             RealMapInstaller.seedScoreboardsAndInit(server);
             if (RealMapInstaller.getLastStorageSource() != null) {
                 RealMapVerifier.verifyIfRequested(server, RealMapInstaller.getLastStorageSource());
@@ -85,7 +87,7 @@ public final class FinlandiaMod implements ModInitializer {
                 server.execute(() -> ARCADE.onPlayerConnect(handler.player, server)));
 
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
-            ARCADE.leaveCurrentGame(handler.player, server, false);
+            ARCADE.onPlayerDisconnect(handler.player, server);
             server.execute(() -> ARCADE.syncHudToAll(server));
         });
 
