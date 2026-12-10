@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " R ",
+    "GDG",
+    " R "
+  ],
+  "key": {
+    "R": "minecraft:redstone",
+    "G": "starkarmory:gold_titanium_ingot",
+    "D": "minecraft:diamond"
+  },
+  "result": {
+    "id": "starkarmory:arc_reactor_core",
+    "count": 1
+  }
+}

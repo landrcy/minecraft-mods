@@ -1,0 +1,14 @@
+{
+  "layers": {
+    "humanoid": [
+      {
+        "texture": "starkarmory:empty"
+      }
+    ],
+    "humanoid_leggings": [
+      {
+        "texture": "starkarmory:empty"
+      }
+    ]
+  }
+}

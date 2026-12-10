@@ -1,0 +1,29 @@
+modLoader="javafml"
+loaderVersion="[66,)"
+license="MIT"
+
+[[mods]]
+modId="starkarmory"
+version="1.0.0"
+displayName="Stark Armory — Fisk-Themed Iron Man"
+authors="landrcy"
+description='''Fisk's Superheroes-inspired Iron Man mod for Minecraft 26.3 Forge.
+Features Mark 46 (4-piece mechanical armor, folding faceplate, Repulsor Blasts, and autonomous AI Sentry Mode),
+Mark 50 (Infinity War Nanotech chest housing, Crab Cannon, Nano Blade & Shield),
+Mark 85 (Endgame Nanotech chest housing, 6-pod Lightning Refocuser continuous beam, Holographic Shield & Blade),
+authentic FiskHeroes Controlled Flight (boost, hover, dive, barrel rolls, Superhero Landing),
+JARVIS/FRIDAY holographic visor + Fisk ability HUD, Hall of Armor Display Stand, custom particles, and 15 custom OGG sounds.'''
+
+[[dependencies.starkarmory]]
+    modId="forge"
+    mandatory=true
+    versionRange="[66,)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.starkarmory]]
+    modId="minecraft"
+    mandatory=true
+    versionRange="[26.3,26.4)"
+    ordering="NONE"
+    side="BOTH"

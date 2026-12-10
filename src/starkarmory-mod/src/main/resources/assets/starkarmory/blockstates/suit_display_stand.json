@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "starkarmory:block/suit_display_stand"
+    },
+    "facing=east": {
+      "model": "starkarmory:block/suit_display_stand",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "starkarmory:block/suit_display_stand",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "starkarmory:block/suit_display_stand",
+      "y": 270
+    }
+  }
+}

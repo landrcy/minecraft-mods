@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "GNG",
+    "MAM",
+    "GTG"
+  ],
+  "key": {
+    "G": "minecraft:gold_block",
+    "N": "minecraft:nether_star",
+    "M": "starkarmory:mark50_arc_housing",
+    "A": "starkarmory:arc_reactor_core",
+    "T": "starkarmory:gold_titanium_ingot"
+  },
+  "result": {
+    "id": "starkarmory:mark85_arc_housing"
+  }
+}

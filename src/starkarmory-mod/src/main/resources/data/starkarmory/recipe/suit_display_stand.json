@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " G ",
+    "IAI",
+    "SSS"
+  ],
+  "key": {
+    "G": "minecraft:glass",
+    "I": "minecraft:iron_ingot",
+    "A": "starkarmory:arc_reactor_core",
+    "S": "minecraft:smooth_stone"
+  },
+  "result": {
+    "id": "starkarmory:suit_display_stand"
+  }
+}
