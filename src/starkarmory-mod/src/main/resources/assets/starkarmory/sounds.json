@@ -1,0 +1,137 @@
+{
+  "repulsor_aim": {
+    "subtitle": "subtitles.starkarmory.repulsor_aim",
+    "sounds": [
+      {
+        "name": "starkarmory:repulsor_aim",
+        "stream": false
+      }
+    ]
+  },
+  "repulsor_fire": {
+    "subtitle": "subtitles.starkarmory.repulsor_fire",
+    "sounds": [
+      {
+        "name": "starkarmory:repulsor_fire",
+        "stream": false
+      }
+    ]
+  },
+  "crab_cannon_fire": {
+    "subtitle": "subtitles.starkarmory.crab_cannon_fire",
+    "sounds": [
+      {
+        "name": "starkarmory:crab_cannon_fire",
+        "stream": false
+      }
+    ]
+  },
+  "unibeam_charge": {
+    "subtitle": "subtitles.starkarmory.unibeam_charge",
+    "sounds": [
+      {
+        "name": "starkarmory:unibeam_charge",
+        "stream": false
+      }
+    ]
+  },
+  "unibeam_fire": {
+    "subtitle": "subtitles.starkarmory.unibeam_fire",
+    "sounds": [
+      {
+        "name": "starkarmory:unibeam_fire",
+        "stream": false
+      }
+    ]
+  },
+  "faceplate_open": {
+    "subtitle": "subtitles.starkarmory.faceplate_open",
+    "sounds": [
+      {
+        "name": "starkarmory:faceplate_open",
+        "stream": false
+      }
+    ]
+  },
+  "faceplate_close": {
+    "subtitle": "subtitles.starkarmory.faceplate_close",
+    "sounds": [
+      {
+        "name": "starkarmory:faceplate_close",
+        "stream": false
+      }
+    ]
+  },
+  "nanite_equip": {
+    "subtitle": "subtitles.starkarmory.nanite_equip",
+    "sounds": [
+      {
+        "name": "starkarmory:nanite_equip",
+        "stream": false
+      }
+    ]
+  },
+  "nanite_retract": {
+    "subtitle": "subtitles.starkarmory.nanite_retract",
+    "sounds": [
+      {
+        "name": "starkarmory:nanite_retract",
+        "stream": false
+      }
+    ]
+  },
+  "nano_weapon_deploy": {
+    "subtitle": "subtitles.starkarmory.nano_weapon_deploy",
+    "sounds": [
+      {
+        "name": "starkarmory:nano_weapon_deploy",
+        "stream": false
+      }
+    ]
+  },
+  "thruster_boost": {
+    "subtitle": "subtitles.starkarmory.thruster_boost",
+    "sounds": [
+      {
+        "name": "starkarmory:thruster_boost",
+        "stream": false
+      }
+    ]
+  },
+  "thruster_hover": {
+    "subtitle": "subtitles.starkarmory.thruster_hover",
+    "sounds": [
+      {
+        "name": "starkarmory:thruster_hover",
+        "stream": false
+      }
+    ]
+  },
+  "superhero_landing": {
+    "subtitle": "subtitles.starkarmory.superhero_landing",
+    "sounds": [
+      {
+        "name": "starkarmory:superhero_landing",
+        "stream": false
+      }
+    ]
+  },
+  "sentry_eject": {
+    "subtitle": "subtitles.starkarmory.sentry_eject",
+    "sounds": [
+      {
+        "name": "starkarmory:sentry_eject",
+        "stream": false
+      }
+    ]
+  },
+  "armor_deflect": {
+    "subtitle": "subtitles.starkarmory.armor_deflect",
+    "sounds": [
+      {
+        "name": "starkarmory:armor_deflect",
+        "stream": false
+      }
+    ]
+  }
+}

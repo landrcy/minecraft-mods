@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "T T",
+    "TAT",
+    "TTT"
+  ],
+  "key": {
+    "T": "starkarmory:gold_titanium_ingot",
+    "A": "starkarmory:arc_reactor_core"
+  },
+  "result": {
+    "id": "starkarmory:mark46_chestplate"
+  }
+}
