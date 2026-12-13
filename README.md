@@ -4,8 +4,8 @@ Ready-to-drop mod `.jar` builds, Blockbench 4.10 models, and full Gradle source 
 
 ## Ready-to-Install Mod JARs (`mods/`)
 ### Minecraft 26.3 — Fabric (Java 25)
+- **`mods/finlandia-minigames-5.9.0-mc26.3-fabric.jar`** — **Finlandia Minigames v5.9.0**: universal Server + Client Fabric 26.3 minigame hub featuring 13 active minigames, **NEW Gun Game** (Pistol FFA on **Timberbasin Hollow** 75×75 circular mountain valley with 8 FFA spawns, 0 water leaks, 0 launch pads, custom 3D **SA-35 Hi-Power 9mm** pistol with realistic 1st-person & 3rd-person two-handed holding, recoil, sprint low-ready & reload animations, and MC 26.3 rapid-fire i-frame fix), **Unlimited-Player ROUNDS FFA** (24 custom arenas + 51 fully stackable upgrades + always-available Remove Upgrade card), **>50% Auto-Ready** across all games, **Stay-Open Non-Warping Map Selectors**, **Kit Evolution FFA**, **Makers Wars II**, **The Pit**, **12 Bed Wars Maps**, **13 SkyWars Maps**, **Pillars of Fortune**, **TNT Fall**, and the **Organic Alpine Sakura Sky Hub**.
 - **`mods/sa35pistol-1.0.0-mc26.3-fabric.jar`** — **SA-35 Hi-Power 9mm Pistol v1.0.0**: adds the **Springfield Armory SA-35 (Browning Hi-Power 9mm)** 3D pistol with beveled satin-gunmetal slide, brushed stainless chamber & barrel, 3D commander ring hammer, checkered walnut grip panels, 15-round semi-auto raycast shooting (6.0 body / 9.0 headshot damage, 64-block range, recoil kick, muzzle flash, gunsmoke, tracers), Shift+Right-Click reload, Combat creative tab entry, and Survival crafting recipe.
-- **`mods/finlandia-minigames-5.8.20-mc26.3-fabric.jar`** — **Finlandia Minigames v5.8.20**: universal Server + Client Fabric 26.3 minigame hub featuring 12 active minigames, **Unlimited-Player ROUNDS FFA** (all losers draft equal-odds perks, always-available **Remove Upgrade** card, full player-skin **Mannequin Decoy Clone**, permanent-invis Darkness-pulsing **Weeping Angel**, FFA-only **Vampire**, **Ant** (3× smaller / 1 ❤), **Grow Ray** (+5% enemy size per hit), **Shrink Ray** (-50% HP), 6 larger FFA arenas for 3+ players + 18 1v1 arenas (6 Classic + 6 Pack 2 + 6 Pack 3 Open-Void), 51 fully stackable upgrades (41 regular + 10 Super Rare cursed cards, incl. Old Faithful 1-Dur Crossbow ↔ Iron Axe infinite cycle & instant zero-cooldown Pearlbound)), **>50% Auto-Ready** across all games, **Stay-Open Non-Warping Map Selectors**, **Kit Evolution FFA**, **Makers Wars II**, **The Pit**, **12 Bed Wars Maps**, **13 SkyWars Maps**, **Pillars of Fortune**, **TNT Fall**, and the **Organic Alpine Sakura Sky Hub**.
 
 ### Minecraft 26.3 — Forge (`66.1.11`, Java 25)
 - **`mods/starkarmory-1.0.0-mc26.3-forge.jar`** — **Stark Armory v1.0.0 (Fisk-Themed Iron Man)**: authentic Fisk's Superheroes-inspired Iron Man suite built cleanly for **Minecraft 26.3 Forge** with all 3 iconic suits (**Mark 46** 4-piece mechanical armor + autonomous flying **Sentry Mode** with hinged dorsal hatches, **Mark 50** single-slot Arc Reactor Nanotech Housing + Crab Cannon / Nano Blade / 100 HP Nano Shield / dorsal thruster wings, and **Mark 85** Endgame Nanotech Housing + 6-pod dorsal Lightning Refocuser & 2.0s Continuous Unibeam/Repulsor Beam + 80 HP Holographic Energy Shield / Nano Blade), full Fisk **Controlled Flight** (Double-Tap Space launch, Sprint Supersonic Boost, Dive, 360° Barrel Rolls, Hover Mode `[G]`, 3-point Superhero Landing shockwave), **JARVIS/FRIDAY translucent visor HUD** with live entity scanner, Fisk ability cards, Damage Reduction + orange Metal Skin gauge, **Hall of Armor Suit Display Stand** block, 1st-person 3D gauntlet rendering, 4 custom 8-frame animated particles/VFX, and 15 custom `.ogg` sounds.
@@ -17,11 +17,11 @@ Ready-to-drop mod `.jar` builds, Blockbench 4.10 models, and full Gradle source 
 
 ## Quick Download URLs (for Local/Remote Agents)
 ```bash
+# Finlandia Minigames v5.9.0 (Minecraft 26.3 Fabric / Java 25)
+curl -L -o finlandia-minigames-5.9.0-mc26.3-fabric.jar https://github.com/landrcy/minecraft-mods/raw/main/mods/finlandia-minigames-5.9.0-mc26.3-fabric.jar
+
 # SA-35 Hi-Power 9mm Pistol v1.0.0 (Minecraft 26.3 Fabric / Java 25)
 curl -L -o sa35pistol-1.0.0-mc26.3-fabric.jar https://github.com/landrcy/minecraft-mods/raw/main/mods/sa35pistol-1.0.0-mc26.3-fabric.jar
-
-# Finlandia Minigames v5.8.20 (Minecraft 26.3 Fabric / Java 25)
-curl -L -o finlandia-minigames-5.8.20-mc26.3-fabric.jar https://github.com/landrcy/minecraft-mods/raw/main/mods/finlandia-minigames-5.8.20-mc26.3-fabric.jar
 
 # Stark Armory v1.0.0 (Minecraft 26.3 Forge 66.1.11 / Java 25)
 curl -L -o starkarmory-1.0.0-mc26.3-forge.jar https://github.com/landrcy/minecraft-mods/raw/main/mods/starkarmory-1.0.0-mc26.3-forge.jar
