@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "III",
+    "IGI",
+    "  W"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "G": "minecraft:gunpowder",
+    "W": "minecraft:dark_oak_planks"
+  },
+  "result": {
+    "id": "sa35pistol:sa35_pistol",
+    "count": 1
+  }
+}
