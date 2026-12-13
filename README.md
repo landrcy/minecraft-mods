@@ -4,7 +4,7 @@ Ready-to-drop mod `.jar` builds, Blockbench 4.10 models, and full Gradle source 
 
 ## Ready-to-Install Mod JARs (`mods/`)
 ### Minecraft 26.3 — Fabric (Java 25)
-- **`mods/finlandia-minigames-5.9.4-mc26.3-fabric.jar`** — **Finlandia Minigames v5.9.4**: universal Server + Client Fabric 26.3 minigame hub featuring 13 active minigames, **Gun Game on Timberbasin Hollow** (10 custom 3D weapons: **SA-35 Hi-Power 9mm**, **Desert Eagle .429 DE**, **M16A2 5.56mm Rifle**, **Barrett M82A1 .50 BMG**, **Electromagnetic Railgun**, **Tactical Compound Bow**, **Honjo Katana**, **Energy Plasma Sword**, **Obsidian Greatsword** & **Gravity Hammer** + 16 bespoke custom `.ogg` weapon sound effects + refined pistol scales with visible skinned two-handed 1st-person hands gripping every weapon & animated reload mag-swap + realistic supersonic tracer streaks, ejecting brass casings & material-authentic block impact debris + 10-weapon Full Arsenal default ladder, Firearms-Only, Melee Brawl & single-gun FFA modes), **Unlimited-Player ROUNDS FFA** (24 custom arenas + 51 fully stackable upgrades + always-available Remove Upgrade card), **>50% Auto-Ready** across all games, **Stay-Open Non-Warping Map Selectors**, **Kit Evolution FFA**, **Makers Wars II**, **The Pit**, **12 Bed Wars Maps**, **13 SkyWars Maps**, **Pillars of Fortune**, **TNT Fall**, and the **Organic Alpine Sakura Sky Hub**.
+- **`mods/finlandia-minigames-5.9.5-mc26.3-fabric.jar`** — **Finlandia Minigames v5.9.5**: universal Server + Client Fabric 26.3 minigame hub featuring 13 active minigames, **Gun Game on Timberbasin Hollow** (10 custom 3D weapons: **SA-35 Hi-Power 9mm**, **Desert Eagle .429 DE**, **M16A2 5.56mm Rifle**, **Barrett M82A1 .50 BMG**, **Electromagnetic Railgun**, **Tactical Compound Bow**, **Honjo Katana**, **Energy Plasma Sword**, **Obsidian Greatsword** & **Gravity Hammer** + 16 bespoke custom `.ogg` weapon sound effects + refined pistol scales with visible skinned two-handed 1st-person hands gripping every weapon & animated reload mag-swap + realistic supersonic tracer streaks, ejecting brass casings & material-authentic block impact debris + 10-weapon Full Arsenal default ladder, Firearms-Only, Melee Brawl & single-gun FFA modes), **Unlimited-Player ROUNDS FFA** (24 custom arenas + 51 fully stackable upgrades + always-available Remove Upgrade card), **>50% Auto-Ready** across all games, **Stay-Open Non-Warping Map Selectors**, **Kit Evolution FFA**, **Makers Wars II**, **The Pit**, **12 Bed Wars Maps**, **13 SkyWars Maps**, **Pillars of Fortune**, **TNT Fall**, and the **Organic Alpine Sakura Sky Hub**.
 - **`mods/sa35pistol-1.0.0-mc26.3-fabric.jar`** — **SA-35 Hi-Power 9mm Pistol v1.0.0**: adds the **Springfield Armory SA-35 (Browning Hi-Power 9mm)** 3D pistol with beveled satin-gunmetal slide, brushed stainless chamber & barrel, 3D commander ring hammer, checkered walnut grip panels, 15-round semi-auto raycast shooting (6.0 body / 9.0 headshot damage, 64-block range, recoil kick, muzzle flash, gunsmoke, tracers), Shift+Right-Click reload, Combat creative tab entry, and Survival crafting recipe.
 
 ### Minecraft 26.3 — Forge (`66.1.11`, Java 25)
@@ -17,8 +17,8 @@ Ready-to-drop mod `.jar` builds, Blockbench 4.10 models, and full Gradle source 
 
 ## Quick Download URLs (for Local/Remote Agents)
 ```bash
-# Finlandia Minigames v5.9.4 (Minecraft 26.3 Fabric / Java 25)
-curl -L -o finlandia-minigames-5.9.4-mc26.3-fabric.jar https://github.com/landrcy/minecraft-mods/raw/main/mods/finlandia-minigames-5.9.4-mc26.3-fabric.jar
+# Finlandia Minigames v5.9.5 (Minecraft 26.3 Fabric / Java 25)
+curl -L -o finlandia-minigames-5.9.5-mc26.3-fabric.jar https://github.com/landrcy/minecraft-mods/raw/main/mods/finlandia-minigames-5.9.5-mc26.3-fabric.jar
 
 # SA-35 Hi-Power 9mm Pistol v1.0.0 (Minecraft 26.3 Fabric / Java 25)
 curl -L -o sa35pistol-1.0.0-mc26.3-fabric.jar https://github.com/landrcy/minecraft-mods/raw/main/mods/sa35pistol-1.0.0-mc26.3-fabric.jar
