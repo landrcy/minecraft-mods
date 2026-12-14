@@ -4,7 +4,7 @@ Ready-to-drop mod `.jar` builds, Blockbench 4.10 models, and full Gradle source 
 
 ## Ready-to-Install Mod JARs (`mods/`)
 ### Minecraft 26.3 — Fabric (Java 25)
-- **`mods/finlandia-minigames-5.10.1-mc26.3-fabric.jar`** — **Finlandia Minigames v5.10.1**: universal Server + Client Fabric 26.3 minigame hub featuring 15 active minigames, **Swing** (fluid dual-arm Spider-Man swinging with your actual skinned arms in 1st-person/F5/multiplayer, smooth continuous Stilt Legs with `V`/`C`, and 6 stackable body-part morphs), **All-Games Testing Grounds** (100m Gun Shooting Range with 10 force-loaded Mannequin dummies & shatterable glass, Swing Parkour Towers, Bed Wars Blast Pit, Combat Ring & 54-slot All-Games Armory), **Gun Game on Timberbasin Hollow** (10 randomized custom 3D weapons, physical 3D bullets, true FPS LMB shoot / RMB ADS / R reload, 20 real studio SFX), **Unlimited-Player ROUNDS FFA** (24 custom arenas + 51 stackable upgrades + airborne +1 midair reach & +1 midair damage + Berserker's Debt 15% Max HP swing cost), **Kit Evolution FFA**, **Makers Wars II**, **The Pit**, **12 Bed Wars Maps**, **13 SkyWars Maps**, **Pillars of Fortune**, **TNT Fall**, and the **Organic Alpine Sakura Sky Hub**.
+- **`mods/finlandia-minigames-5.10.2-mc26.3-fabric.jar`** — **Finlandia Minigames v5.10.2**: universal Server + Client Fabric 26.3 minigame hub featuring 15 active minigames, **Swing** (fluid dual-arm Spider-Man swinging with your actual skinned arms in 1st-person/F5/multiplayer, smooth continuous Stilt Legs with `V`/`C`, and 6 stackable body-part morphs), **All-Games Testing Grounds** (100m Gun Shooting Range with 10 force-loaded Mannequin dummies & shatterable glass, Swing Parkour Towers, Bed Wars Blast Pit, Combat Ring & 54-slot All-Games Armory), **Gun Game on Timberbasin Hollow** (10 randomized custom 3D weapons, physical 3D bullets, true FPS LMB shoot / RMB ADS / R reload, 20 real studio SFX), **Unlimited-Player ROUNDS FFA** (24 custom arenas + 51 stackable upgrades + Weeping Angel keeps armor visible while invisible + airborne +1 midair reach & +1 midair damage + Berserker's Debt 15% Max HP swing cost), **Kit Evolution FFA**, **Makers Wars II**, **The Pit**, **12 Bed Wars Maps**, **13 SkyWars Maps**, **Pillars of Fortune**, **TNT Fall**, and the **Organic Alpine Sakura Sky Hub**.
 - **`mods/sa35pistol-1.0.0-mc26.3-fabric.jar`** — **SA-35 Hi-Power 9mm Pistol v1.0.0**: adds the **Springfield Armory SA-35 (Browning Hi-Power 9mm)** 3D pistol with beveled satin-gunmetal slide, brushed stainless chamber & barrel, 3D commander ring hammer, checkered walnut grip panels, 15-round semi-auto raycast shooting (6.0 body / 9.0 headshot damage, 64-block range, recoil kick, muzzle flash, gunsmoke, tracers), Shift+Right-Click reload, Combat creative tab entry, and Survival crafting recipe.
 
 ### Minecraft 26.3 — Forge (`66.1.11`, Java 25)
@@ -17,8 +17,8 @@ Ready-to-drop mod `.jar` builds, Blockbench 4.10 models, and full Gradle source 
 
 ## Quick Download URLs (for Local/Remote Agents)
 ```bash
-# Finlandia Minigames v5.10.1 (Minecraft 26.3 Fabric / Java 25)
-curl -L -o finlandia-minigames-5.10.1-mc26.3-fabric.jar https://github.com/landrcy/minecraft-mods/raw/main/mods/finlandia-minigames-5.10.1-mc26.3-fabric.jar
+# Finlandia Minigames v5.10.2 (Minecraft 26.3 Fabric / Java 25)
+curl -L -o finlandia-minigames-5.10.2-mc26.3-fabric.jar https://github.com/landrcy/minecraft-mods/raw/main/mods/finlandia-minigames-5.10.2-mc26.3-fabric.jar
 
 # SA-35 Hi-Power 9mm Pistol v1.0.0 (Minecraft 26.3 Fabric / Java 25)
 curl -L -o sa35pistol-1.0.0-mc26.3-fabric.jar https://github.com/landrcy/minecraft-mods/raw/main/mods/sa35pistol-1.0.0-mc26.3-fabric.jar
