@@ -4,7 +4,7 @@ Ready-to-drop mod `.jar` builds, Blockbench 4.10 models, and full Gradle source 
 
 ## Ready-to-Install Mod JARs (`mods/`)
 ### Minecraft 26.3 — Fabric (Java 25)
-- **`mods/finlandia-minigames-5.10.3-mc26.3-fabric.jar`** — **Finlandia Minigames v5.10.3**: universal Server + Client Fabric 26.3 minigame hub featuring 15 active minigames, **Swing** (fluid dual-arm Spider-Man swinging with your actual skinned arms in 1st-person/F5/multiplayer, smooth continuous Stilt Legs with `V`/`C`, and 6 stackable body-part morphs), **All-Games Testing Grounds** (100m Gun Shooting Range with 10 force-loaded Mannequin dummies & shatterable glass, Swing Parkour Towers, Bed Wars Blast Pit, Combat Ring & 54-slot All-Games Armory), **Gun Game on Timberbasin Hollow** (10 randomized custom 3D weapons, physical 3D bullets, true FPS LMB shoot / RMB ADS / R reload, 20 real studio SFX), **Unlimited-Player ROUNDS FFA** (24 custom arenas + 51 stackable upgrades + 1-minute Shrinking Storm Circle 3D glowing barrier + high-midair >1.45b airborne +1 reach & +1 dmg + Weeping Angel keeps armor visible while invisible + Berserker's Debt 15% Max HP swing cost), **Kit Evolution FFA**, **Makers Wars II**, **The Pit**, **12 Bed Wars Maps**, **13 SkyWars Maps**, **Pillars of Fortune**, **TNT Fall**, and the **Organic Alpine Sakura Sky Hub**.
+- **`mods/finlandia-minigames-5.10.4-mc26.3-fabric.jar`** — **Finlandia Minigames v5.10.4**: all-in-one single-JAR Server + Client Fabric 26.3 minigame hub with **bundled Fabric API (`0.169.0+26.3`)** (no separate Fabric API download needed!) and **built-in Essential-style Online Singleplayer World Hosting** (`✦ Host Online` in Pause Menu / `/host`, powered by bundled `e4mc 6.2.3` with 1-click Copy IP, Show/Hide IP, Friends Whitelist invites, OP/Kick controls, and instant Stop Hosting). Features 15 active minigames: **Swing**, **All-Games Testing Grounds**, **Gun Game on Timberbasin Hollow**, **Unlimited-Player ROUNDS FFA** (crash-proof perk pick/remove + 1-min Shrinking Storm Circle + 24 arenas + 51 stackable upgrades), **Kit Evolution FFA**, **Makers Wars II**, **The Pit**, **12 Bed Wars Maps**, **13 SkyWars Maps**, **Pillars of Fortune**, **TNT Fall**, and the **Organic Alpine Sakura Sky Hub**.
 - **`mods/sa35pistol-1.0.0-mc26.3-fabric.jar`** — **SA-35 Hi-Power 9mm Pistol v1.0.0**: adds the **Springfield Armory SA-35 (Browning Hi-Power 9mm)** 3D pistol with beveled satin-gunmetal slide, brushed stainless chamber & barrel, 3D commander ring hammer, checkered walnut grip panels, 15-round semi-auto raycast shooting (6.0 body / 9.0 headshot damage, 64-block range, recoil kick, muzzle flash, gunsmoke, tracers), Shift+Right-Click reload, Combat creative tab entry, and Survival crafting recipe.
 
 ### Minecraft 26.3 — Forge (`66.1.11`, Java 25)
@@ -17,8 +17,8 @@ Ready-to-drop mod `.jar` builds, Blockbench 4.10 models, and full Gradle source 
 
 ## Quick Download URLs (for Local/Remote Agents)
 ```bash
-# Finlandia Minigames v5.10.3 (Minecraft 26.3 Fabric / Java 25)
-curl -L -o finlandia-minigames-5.10.3-mc26.3-fabric.jar https://github.com/landrcy/minecraft-mods/raw/main/mods/finlandia-minigames-5.10.3-mc26.3-fabric.jar
+# Finlandia Minigames v5.10.4 (Minecraft 26.3 Fabric / Java 25 — Fabric API & Online Hosting bundled!)
+curl -L -o finlandia-minigames-5.10.4-mc26.3-fabric.jar https://github.com/landrcy/minecraft-mods/raw/main/mods/finlandia-minigames-5.10.4-mc26.3-fabric.jar
 
 # SA-35 Hi-Power 9mm Pistol v1.0.0 (Minecraft 26.3 Fabric / Java 25)
 curl -L -o sa35pistol-1.0.0-mc26.3-fabric.jar https://github.com/landrcy/minecraft-mods/raw/main/mods/sa35pistol-1.0.0-mc26.3-fabric.jar
