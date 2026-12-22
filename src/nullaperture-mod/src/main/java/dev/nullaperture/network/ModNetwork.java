@@ -24,6 +24,7 @@ public final class ModNetwork {
     public static final int CUE_END = 6;
     public static final int CUE_STOP_ALL = 7;
     public static final int CUE_SETTINGS_SYNC = 8;
+    public static final int CUE_SEISMIC = 9;
 
     private ModNetwork() {}
 

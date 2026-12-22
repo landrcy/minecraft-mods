@@ -21,13 +21,13 @@ import java.util.List;
  * - Distance-delayed shockwave boom, camera shake, and exposure flash (matching 64 blocks/sec voxel ring!)
  */
 public final class ClientStrikeDirector {
-    public static final double SHOCKWAVE_SPEED_BPT = 3.2; // 64 blocks/sec
+    public static final double SHOCKWAVE_SPEED_BPT = 3.4; // 68 blocks/sec
 
     public static final class ShockwaveRing {
         public final Vec3 origin;
         public float radius = 0.0f;
         public int age = 0;
-        public final int maxAge = 85;
+        public final int maxAge = 95;
         public boolean hitLocalPlayer = false;
         public final boolean applyKnockback;
 
@@ -68,6 +68,11 @@ public final class ClientStrikeDirector {
                 letterboxTarget = p.cinemaMode() ? 1.0f : 0.0f;
                 vacuumDarknessTarget = 0.0f;
             }
+            case ModNetwork.CUE_SEISMIC -> {
+                phaseLabel = "SEISMIC FRACTURE";
+                // Subtle low earth tremor as glowing fault cracks spider-web across the valley
+                shakeIntensity = Math.max(shakeIntensity, 0.55f);
+            }
             case ModNetwork.CUE_DRONE -> {
                 phaseLabel = "TECTONIC SHEAR // CONTAINMENT";
                 stopDrone(mc);
@@ -75,7 +80,6 @@ public final class ClientStrikeDirector {
                 mc.getSoundManager().play(activeDroneSound);
             }
             case ModNetwork.CUE_VACUUM_SILENCE -> {
-                // Hard cut drone -> eerie reverse vacuum drain -> total dead silence!
                 phaseLabel = "VACUUM LOCK // SILENCE";
                 stopDrone(mc);
                 mc.getSoundManager().play(SimpleSoundInstance.forUI(ModRegistries.SOUND_VACUUM_DRAIN.get(), 1.0f, 0.85f));
@@ -87,8 +91,8 @@ public final class ClientStrikeDirector {
                 shockwaves.add(new ShockwaveRing(pos, p.knockback()));
             }
             case ModNetwork.CUE_FALLOUT -> {
-                phaseLabel = "VOXEL FALLOUT";
-                mc.getSoundManager().play(SimpleSoundInstance.forUI(ModRegistries.SOUND_FALLOUT_RUMBLE.get(), 1.0f, 0.55f));
+                phaseLabel = "PYROCLASTIC FALLOUT";
+                mc.getSoundManager().play(SimpleSoundInstance.forUI(ModRegistries.SOUND_FALLOUT_RUMBLE.get(), 1.0f, 0.62f));
             }
             case ModNetwork.CUE_END -> {
                 strikeActive = false;
@@ -137,8 +141,8 @@ public final class ClientStrikeDirector {
         prevLetterboxProgress = letterboxProgress;
         if (strikeActive) {
             activeStrikeTicks++;
-            letterboxTarget = StrikeSettings.cinemaMode ? (activeStrikeTicks > 505 ? 0.0f : 1.0f) : 0.0f;
-            if (activeStrikeTicks > 590) {
+            letterboxTarget = StrikeSettings.cinemaMode ? (activeStrikeTicks > 665 ? 0.0f : 1.0f) : 0.0f;
+            if (activeStrikeTicks > 750) {
                 strikeActive = false;
                 letterboxTarget = 0.0f;
                 vacuumDarknessTarget = 0.0f;

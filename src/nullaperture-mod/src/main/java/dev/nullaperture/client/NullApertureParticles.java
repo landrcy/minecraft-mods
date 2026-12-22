@@ -20,10 +20,12 @@ public final class NullApertureParticles {
         private final float scaleGrowth;
         private final float drag;
 
+        private final ParticleRenderType renderType;
+
         protected PixelVfxParticle(ClientLevel level, double x, double y, double z,
                                    double vx, double vy, double vz,
                                    SpriteSet sprites, int lifetime, float startSize,
-                                   float scaleGrowth, float drag, boolean emissive, float alpha) {
+                                   float scaleGrowth, float drag, boolean emissive, float alpha, ParticleRenderType renderType) {
             super(level, x, y, z, vx, vy, vz);
             this.sprites = sprites;
             this.lifetime = lifetime;
@@ -32,6 +34,7 @@ public final class NullApertureParticles {
             this.drag = drag;
             this.emissive = emissive;
             this.alpha = alpha;
+            this.renderType = renderType;
             this.xd = vx;
             this.yd = vy;
             this.zd = vz;
@@ -58,7 +61,7 @@ public final class NullApertureParticles {
 
         @Override
         public ParticleRenderType getRenderType() {
-            return ParticleRenderType.PARTICLE_SHEET_TRANSLUCENT;
+            return renderType;
         }
 
         @Override
@@ -72,7 +75,7 @@ public final class NullApertureParticles {
         public VoidShearProvider(SpriteSet sprites) { this.sprites = sprites; }
         @Override
         public Particle createParticle(SimpleParticleType type, ClientLevel level, double x, double y, double z, double vx, double vy, double vz) {
-            return new PixelVfxParticle(level, x, y, z, vx, vy, vz, sprites, 22, 1.15f, -0.02f, 0.96f, true, 0.98f);
+            return new PixelVfxParticle(level, x, y, z, vx, vy, vz, sprites, 22, 1.05f, -0.02f, 0.96f, true, 0.98f, ParticleRenderType.PARTICLE_SHEET_TRANSLUCENT);
         }
     }
 
@@ -81,7 +84,7 @@ public final class NullApertureParticles {
         public ApertureEmberProvider(SpriteSet sprites) { this.sprites = sprites; }
         @Override
         public Particle createParticle(SimpleParticleType type, ClientLevel level, double x, double y, double z, double vx, double vy, double vz) {
-            return new PixelVfxParticle(level, x, y, z, vx, vy, vz, sprites, 34, 0.85f, -0.01f, 0.95f, true, 0.98f);
+            return new PixelVfxParticle(level, x, y, z, vx, vy, vz, sprites, 34, 0.65f, -0.01f, 0.95f, true, 0.98f, ParticleRenderType.PARTICLE_SHEET_TRANSLUCENT);
         }
     }
 
@@ -90,7 +93,7 @@ public final class NullApertureParticles {
         public VoxelAshProvider(SpriteSet sprites) { this.sprites = sprites; }
         @Override
         public Particle createParticle(SimpleParticleType type, ClientLevel level, double x, double y, double z, double vx, double vy, double vz) {
-            return new PixelVfxParticle(level, x, y, z, vx, vy, vz, sprites, 85, 2.85f, 0.055f, 0.97f, false, 0.82f);
+            return new PixelVfxParticle(level, x, y, z, vx, vy, vz, sprites, 55, 0.42f, -0.003f, 0.96f, false, 1.0f, ParticleRenderType.PARTICLE_SHEET_OPAQUE);
         }
     }
 
@@ -99,7 +102,7 @@ public final class NullApertureParticles {
         public VacuumShimmerProvider(SpriteSet sprites) { this.sprites = sprites; }
         @Override
         public Particle createParticle(SimpleParticleType type, ClientLevel level, double x, double y, double z, double vx, double vy, double vz) {
-            return new PixelVfxParticle(level, x, y, z, vx, vy, vz, sprites, 26, 1.35f, -0.035f, 0.98f, true, 0.78f);
+            return new PixelVfxParticle(level, x, y, z, vx, vy, vz, sprites, 26, 0.95f, -0.025f, 0.98f, true, 0.72f, ParticleRenderType.PARTICLE_SHEET_TRANSLUCENT);
         }
     }
 }
