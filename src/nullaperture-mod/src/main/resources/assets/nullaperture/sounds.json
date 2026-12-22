@@ -1,0 +1,92 @@
+{
+  "lock_tick": {
+    "subtitle": "subtitles.nullaperture.lock_tick",
+    "sounds": [
+      {
+        "name": "nullaperture:lock_tick",
+        "stream": false
+      }
+    ]
+  },
+  "lock_confirm": {
+    "subtitle": "subtitles.nullaperture.lock_confirm",
+    "sounds": [
+      {
+        "name": "nullaperture:lock_confirm",
+        "stream": false
+      }
+    ]
+  },
+  "pylon_impact": {
+    "subtitle": "subtitles.nullaperture.pylon_impact",
+    "sounds": [
+      {
+        "name": "nullaperture:pylon_impact",
+        "stream": false
+      }
+    ]
+  },
+  "field_ignite": {
+    "subtitle": "subtitles.nullaperture.field_ignite",
+    "sounds": [
+      {
+        "name": "nullaperture:field_ignite",
+        "stream": false
+      }
+    ]
+  },
+  "containment_drone": {
+    "subtitle": "subtitles.nullaperture.containment_drone",
+    "sounds": [
+      {
+        "name": "nullaperture:containment_drone",
+        "stream": true
+      }
+    ]
+  },
+  "rock_shear": {
+    "subtitle": "subtitles.nullaperture.rock_shear",
+    "sounds": [
+      {
+        "name": "nullaperture:rock_shear",
+        "stream": false
+      }
+    ]
+  },
+  "vacuum_drain": {
+    "subtitle": "subtitles.nullaperture.vacuum_drain",
+    "sounds": [
+      {
+        "name": "nullaperture:vacuum_drain",
+        "stream": false
+      }
+    ]
+  },
+  "detonation_boom": {
+    "subtitle": "subtitles.nullaperture.detonation_boom",
+    "sounds": [
+      {
+        "name": "nullaperture:detonation_boom",
+        "stream": true
+      }
+    ]
+  },
+  "fallout_rumble": {
+    "subtitle": "subtitles.nullaperture.fallout_rumble",
+    "sounds": [
+      {
+        "name": "nullaperture:fallout_rumble",
+        "stream": true
+      }
+    ]
+  },
+  "remnant_hum": {
+    "subtitle": "subtitles.nullaperture.remnant_hum",
+    "sounds": [
+      {
+        "name": "nullaperture:remnant_hum",
+        "stream": false
+      }
+    ]
+  }
+}

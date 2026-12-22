@@ -1,0 +1,17 @@
+{
+  "item.nullaperture.p07_designator": "P-07 Orbital Designator",
+  "block.nullaperture.null_monolith": "Null Monolith",
+  "entity.nullaperture.null_pylon": "Orbital Containment Pylon",
+  "entity.nullaperture.terrain_slab": "Sheared Terrain Slab",
+  "entity.nullaperture.null_aperture_strike": "P-07 Null Aperture",
+  "subtitles.nullaperture.lock_tick": "P-07 telemetry lock",
+  "subtitles.nullaperture.lock_confirm": "P-07 vector confirmed",
+  "subtitles.nullaperture.pylon_impact": "Orbital drop-pylon impacts",
+  "subtitles.nullaperture.field_ignite": "Containment field ignites",
+  "subtitles.nullaperture.containment_drone": "Null aperture containment hums",
+  "subtitles.nullaperture.rock_shear": "Bedrock fractures and lifts",
+  "subtitles.nullaperture.vacuum_drain": "Atmosphere drains to silence",
+  "subtitles.nullaperture.detonation_boom": "Phase collapse shockwave",
+  "subtitles.nullaperture.fallout_rumble": "Voxel fallout rumbles",
+  "subtitles.nullaperture.remnant_hum": "Null monolith resonates"
+}
