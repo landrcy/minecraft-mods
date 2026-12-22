@@ -68,11 +68,11 @@ public final class NullApertureHud {
             gg.fill(0, 0, w, h, tint);
         }
 
-        // 2. Crisp Exposure Flash on Distance-Delayed Shockwave Arrival
+        // 2. Crisp White-Gold Exposure Flash on Distance-Delayed Shockwave Arrival
         float flash = ClientStrikeDirector.getExposureFlash();
         if (flash > 0.01f) {
             int alpha = (int) (Math.min(1.0f, flash) * 215.0f);
-            int col = (alpha << 24) | 0xD8F6FF;
+            int col = (alpha << 24) | 0xFFF2D4;
             gg.fill(0, 0, w, h, col);
         }
 

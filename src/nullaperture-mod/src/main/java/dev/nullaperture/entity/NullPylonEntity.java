@@ -77,7 +77,7 @@ public class NullPylonEntity extends Entity {
     }
 
     public Vec3 getEmitterTipPos() {
-        return new Vec3(getX(), getY() + 11.8, getZ());
+        return new Vec3(getX(), getY() + 13.8, getZ());
     }
 
     @Override
@@ -99,28 +99,35 @@ public class NullPylonEntity extends Entity {
                     onImpact(serverLevel);
                 } else {
                     setPos(getX(), nextY, getZ());
-                    // Crisp stepped reentry trail particles
-                    for (int i = 0; i < 4; i++) {
-                        serverLevel.sendParticles(ModRegistries.PARTICLE_VOID_SHEAR.get(),
-                                getX() + (random.nextDouble() - 0.5) * 0.8,
-                                getY() + 2.5 + i * 1.4,
-                                getZ() + (random.nextDouble() - 0.5) * 0.8,
-                                1, 0.05, 0.3, 0.05, 0.02);
+                    for (int i = 0; i < 8; i++) {
+                        serverLevel.sendParticles(ModRegistries.PARTICLE_APERTURE_EMBER.get(),
+                                getX() + (random.nextDouble() - 0.5) * 1.4,
+                                getY() + 3.0 + i * 1.4,
+                                getZ() + (random.nextDouble() - 0.5) * 1.4,
+                                1, 0.08, 0.4, 0.08, 0.06);
                     }
                 }
             } else if (!isCollapsed()) {
                 float dep = getDeployProgress();
                 if (dep < 1.0f) {
-                    this.entityData.set(DATA_DEPLOY, Math.min(1.0f, dep + 0.08f));
+                    this.entityData.set(DATA_DEPLOY, Math.min(1.0f, dep + 0.075f));
+                }
+                // Subtle crackling amber sparks escaping the floating plasma gaps
+                if (getBeamCharge() > 0.1f && lifeTicks % 2 == 0) {
+                    serverLevel.sendParticles(ModRegistries.PARTICLE_APERTURE_EMBER.get(),
+                            getX() + (random.nextDouble() - 0.5) * 2.2,
+                            getY() + 7.5 + random.nextDouble() * 5.5,
+                            getZ() + (random.nextDouble() - 0.5) * 2.2,
+                            2, 0.2, 0.1, 0.2, 0.08);
                 }
             } else {
                 float ang = getCollapseAngle();
                 if (ang < 48.0f) {
                     this.entityData.set(DATA_COLLAPSE_ANGLE, Math.min(48.0f, ang + 4.5f));
                 }
-                if (lifeTicks % 3 == 0 && ang < 48.0f) {
+                if (lifeTicks % 2 == 0 && ang < 48.0f) {
                     serverLevel.sendParticles(ModRegistries.PARTICLE_VOXEL_ASH.get(),
-                            getX(), getY() + 2.0, getZ(), 3, 0.8, 1.0, 0.8, 0.04);
+                            getX(), getY() + 3.0, getZ(), 6, 1.8, 1.5, 1.8, 0.08);
                 }
             }
             if (lifeTicks > 620) {
@@ -131,16 +138,21 @@ public class NullPylonEntity extends Entity {
 
     private void onImpact(ServerLevel serverLevel) {
         serverLevel.playSound(null, blockPosition(), ModRegistries.SOUND_PYLON_IMPACT.get(),
-                SoundSource.HOSTILE, 3.2f, 0.94f + random.nextFloat() * 0.12f);
+                SoundSource.HOSTILE, 3.4f, 0.94f + random.nextFloat() * 0.12f);
 
-        // Voxel shock ring of ash & embers on touchdown
-        for (int i = 0; i < 24; i++) {
-            double a = (i / 24.0) * Math.PI * 2.0;
-            double vx = Math.cos(a) * 0.45;
-            double vz = Math.sin(a) * 0.45;
+        // Dense billowing radial dust & ember shock ring on obelisk touchdown
+        for (int i = 0; i < 48; i++) {
+            double a = (i / 48.0) * Math.PI * 2.0;
+            double vx = Math.cos(a) * 0.65;
+            double vz = Math.sin(a) * 0.65;
             serverLevel.sendParticles(ModRegistries.PARTICLE_VOXEL_ASH.get(),
-                    getX() + Math.cos(a) * 1.6, getY() + 0.4, getZ() + Math.sin(a) * 1.6,
-                    1, vx, 0.15, vz, 0.18);
+                    getX() + Math.cos(a) * 2.2, getY() + 0.6, getZ() + Math.sin(a) * 2.2,
+                    2, vx, 0.25, vz, 0.22);
+            if (i % 2 == 0) {
+                serverLevel.sendParticles(ModRegistries.PARTICLE_APERTURE_EMBER.get(),
+                        getX() + Math.cos(a) * 1.8, getY() + 0.9, getZ() + Math.sin(a) * 1.8,
+                        1, vx * 0.9, 0.45, vz * 0.9, 0.25);
+            }
         }
 
         // Scorch small dark basalt impact pad under pylon if terrain damage is on

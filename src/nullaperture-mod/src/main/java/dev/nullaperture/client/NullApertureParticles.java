@@ -72,7 +72,7 @@ public final class NullApertureParticles {
         public VoidShearProvider(SpriteSet sprites) { this.sprites = sprites; }
         @Override
         public Particle createParticle(SimpleParticleType type, ClientLevel level, double x, double y, double z, double vx, double vy, double vz) {
-            return new PixelVfxParticle(level, x, y, z, vx, vy, vz, sprites, 18, 0.55f, -0.01f, 0.96f, true, 0.95f);
+            return new PixelVfxParticle(level, x, y, z, vx, vy, vz, sprites, 22, 1.15f, -0.02f, 0.96f, true, 0.98f);
         }
     }
 
@@ -81,7 +81,7 @@ public final class NullApertureParticles {
         public ApertureEmberProvider(SpriteSet sprites) { this.sprites = sprites; }
         @Override
         public Particle createParticle(SimpleParticleType type, ClientLevel level, double x, double y, double z, double vx, double vy, double vz) {
-            return new PixelVfxParticle(level, x, y, z, vx, vy, vz, sprites, 26, 0.45f, 0.008f, 0.94f, true, 0.95f);
+            return new PixelVfxParticle(level, x, y, z, vx, vy, vz, sprites, 34, 0.85f, -0.01f, 0.95f, true, 0.98f);
         }
     }
 
@@ -90,7 +90,7 @@ public final class NullApertureParticles {
         public VoxelAshProvider(SpriteSet sprites) { this.sprites = sprites; }
         @Override
         public Particle createParticle(SimpleParticleType type, ClientLevel level, double x, double y, double z, double vx, double vy, double vz) {
-            return new PixelVfxParticle(level, x, y, z, vx, vy, vz, sprites, 65, 1.35f, 0.032f, 0.97f, false, 0.86f);
+            return new PixelVfxParticle(level, x, y, z, vx, vy, vz, sprites, 85, 2.85f, 0.055f, 0.97f, false, 0.82f);
         }
     }
 
@@ -99,7 +99,7 @@ public final class NullApertureParticles {
         public VacuumShimmerProvider(SpriteSet sprites) { this.sprites = sprites; }
         @Override
         public Particle createParticle(SimpleParticleType type, ClientLevel level, double x, double y, double z, double vx, double vy, double vz) {
-            return new PixelVfxParticle(level, x, y, z, vx, vy, vz, sprites, 24, 0.85f, -0.022f, 0.99f, true, 0.65f);
+            return new PixelVfxParticle(level, x, y, z, vx, vy, vz, sprites, 26, 1.35f, -0.035f, 0.98f, true, 0.78f);
         }
     }
 }

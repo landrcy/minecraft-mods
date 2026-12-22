@@ -40,8 +40,8 @@ public class NullApertureStrikeEntity extends Entity {
     public static final int VACUUM_START = 230;
     public static final int DETONATION_TICK = 276;
     public static final int FALLOUT_START = 340;
-    public static final double PYLON_RADIUS = 23.0;
-    public static final double CORE_HEIGHT = 19.0;
+    public static final double PYLON_RADIUS = 25.0;
+    public static final double CORE_HEIGHT = 21.0;
 
     private static final EntityDataAccessor<Integer> DATA_TICK =
             SynchedEntityData.defineId(NullApertureStrikeEntity.class, EntityDataSerializers.INT);
@@ -97,7 +97,7 @@ public class NullApertureStrikeEntity extends Entity {
             default -> this.entityData.get(DATA_PYLON_Y2);
         };
         if (py == 0.0f) py = (float) getY();
-        return new Vec3(px, py + 11.8, pz);
+        return new Vec3(px, py + 13.8, pz);
     }
 
     @Override
@@ -111,39 +111,39 @@ public class NullApertureStrikeEntity extends Entity {
             ModNetwork.broadcastCue(serverLevel, ModNetwork.CUE_START, getId(), getX(), getY(), getZ());
         }
 
-        // ACT 1: Staggered Orbital Drop-Pylons (ticks 4, 14, 24) & Field Ignition (tick 48)
+        // ACT 1: Staggered Floating-Segment Dark Obelisks (ticks 4, 14, 24) & Field Ignition (tick 46)
         if (t == 4) spawnPylon(serverLevel, 0);
         if (t == 14) spawnPylon(serverLevel, 1);
         if (t == 24) spawnPylon(serverLevel, 2);
 
-        if (t == 48) {
+        if (t == 46) {
             serverLevel.playSound(null, blockPosition(), ModRegistries.SOUND_FIELD_IGNITE.get(),
-                    SoundSource.HOSTILE, 3.8f, 1.0f);
+                    SoundSource.HOSTILE, 4.0f, 1.0f);
         }
-        if (t >= 48 && t < VACUUM_START) {
-            float chg = Math.min(1.0f, (t - 48) / 32.0f);
+        if (t >= 46 && t < VACUUM_START) {
+            float chg = Math.min(1.0f, (t - 46) / 30.0f);
             for (NullPylonEntity p : pylons) {
                 if (p.isAlive()) p.setBeamCharge(chg);
             }
         }
 
-        // ACT 2: Tectonic Shear & Inward Spiral (ticks 80..230)
+        // ACT 2: Massive Tectonic Shear & Inward Spiral (ticks 80..230)
         if (t == ACT2_START) {
             ModNetwork.broadcastCue(serverLevel, ModNetwork.CUE_DRONE, getId(), getX(), getY(), getZ());
         }
         if (t >= ACT2_START && t < VACUUM_START) {
-            // Spawn 22 real multi-block slabs steadily across concentric fractured rings
-            if (slabsSpawned < 22 && (t - ACT2_START) % 6 == 0) {
+            // Tear loose 11 MASSIVE Stink-O-scale hillside & tree islands cleanly spaced!
+            if (slabsSpawned < 11 && (t - ACT2_START) % 11 == 0) {
                 spawnNextTerrainSlab(serverLevel, slabsSpawned);
                 slabsSpawned++;
             }
-            if ((t - ACT2_START) % 36 == 0) {
+            if ((t - ACT2_START) % 34 == 0) {
                 serverLevel.playSound(null, blockPosition(), ModRegistries.SOUND_ROCK_SHEAR.get(),
-                        SoundSource.HOSTILE, 3.2f, 0.88f + random.nextFloat() * 0.22f);
+                        SoundSource.HOSTILE, 3.5f, 0.86f + random.nextFloat() * 0.22f);
             }
             spawnContainmentParticles(serverLevel, t);
             if (knockback) {
-                applyInwardGravity(serverLevel, 0.032);
+                applyInwardGravity(serverLevel, 0.036);
             }
         }
 
@@ -157,19 +157,24 @@ public class NullApertureStrikeEntity extends Entity {
                 if (s.isAlive()) s.freezeForVacuum();
             }
         }
-        if (t > VACUUM_START && t < DETONATION_TICK && t % 2 == 0) {
-            // Silent inward shimmer specks collapsing to the 1-block dark singularity
+        if (t > VACUUM_START && t < DETONATION_TICK) {
+            // Intense silent inward suction particles whipping toward the shrinking singularity
             Vec3 core = getCorePos();
-            for (int i = 0; i < 6; i++) {
+            for (int i = 0; i < 12; i++) {
                 double a = random.nextDouble() * Math.PI * 2.0;
-                double r = 6.0 + random.nextDouble() * 14.0;
-                double dy = (random.nextDouble() - 0.5) * 10.0;
+                double r = 9.0 + random.nextDouble() * 20.0;
+                double dy = (random.nextDouble() - 0.5) * 16.0;
                 double sx = core.x + Math.cos(a) * r;
                 double sy = core.y + dy;
                 double sz = core.z + Math.sin(a) * r;
                 serverLevel.sendParticles(ModRegistries.PARTICLE_VACUUM_SHIMMER.get(),
                         sx, sy, sz, 1,
-                        (core.x - sx) * 0.08, (core.y - sy) * 0.08, (core.z - sz) * 0.08, 0.05);
+                        (core.x - sx) * 0.12, (core.y - sy) * 0.12, (core.z - sz) * 0.12, 0.08);
+                if (i % 3 == 0) {
+                    serverLevel.sendParticles(ModRegistries.PARTICLE_VOID_SHEAR.get(),
+                            sx, sy, sz, 1,
+                            (core.x - sx) * 0.15, (core.y - sy) * 0.15, (core.z - sz) * 0.15, 0.10);
+                }
             }
         }
 
@@ -178,11 +183,11 @@ public class NullApertureStrikeEntity extends Entity {
             executePhaseCollapse(serverLevel);
         }
 
-        // ACT 5: Rolling Voxel Fallout Plumes (ticks 278..520)
+        // ACT 5: Rolling Volumetric Fallout Plumes (ticks 278..520)
         if (t == 315) {
             ModNetwork.broadcastCue(serverLevel, ModNetwork.CUE_FALLOUT, getId(), getX(), getY(), getZ());
         }
-        if (t > DETONATION_TICK && t < 510) {
+        if (t > DETONATION_TICK && t < 515) {
             spawnFalloutPlumes(serverLevel, t - DETONATION_TICK);
         }
 
@@ -215,46 +220,58 @@ public class NullApertureStrikeEntity extends Entity {
     }
 
     private void spawnNextTerrainSlab(ServerLevel level, int index) {
-        // Golden-angle spiral distribution across inner (6..13) and outer (14..22) rings
-        boolean outer = index >= 8;
+        // 4 massive inner islands (radius 4) + 7 colossal outer hillside islands (radius 5)
+        boolean outer = index >= 4;
         double ringR = outer
-                ? (13.5 + ((index - 8) / 14.0) * 8.5)
-                : (6.0 + (index / 8.0) * 7.0);
-        double angle = index * 2.39996323; // golden angle for dramatic even fracturing
+                ? (15.5 + ((index - 4) / 7.0) * 7.5)
+                : (9.0 + (index / 4.0) * 4.5);
+        double angle = index * 2.39996323;
         int bx = (int) Math.floor(getX() + Math.cos(angle) * ringR);
         int bz = (int) Math.floor(getZ() + Math.sin(angle) * ringR);
         int by = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz) - 1;
-        if (by <= level.getMinBuildHeight() + 4) return;
+        if (by <= level.getMinBuildHeight() + 6) return;
 
+        int islandRadius = outer ? 5 : 4;
         BlockPos capturePos = new BlockPos(bx, by, bz);
-        TerrainSlabEntity slab = new TerrainSlabEntity(level, capturePos, position(), outer, terrainDamage);
+        TerrainSlabEntity slab = new TerrainSlabEntity(level, capturePos, position(), outer, terrainDamage, islandRadius);
         if (!slab.isEmpty()) {
             level.addFreshEntity(slab);
             slabs.add(slab);
+            // Massive billowing dust + amber fracture eruption where the island rips out of the earth!
             level.sendParticles(ModRegistries.PARTICLE_VOXEL_ASH.get(), bx + 0.5, by + 1.0, bz + 0.5,
-                    8, 1.8, 0.8, 1.8, 0.06);
+                    28, 4.2, 1.8, 4.2, 0.12);
+            level.sendParticles(ModRegistries.PARTICLE_APERTURE_EMBER.get(), bx + 0.5, by + 0.5, bz + 0.5,
+                    18, 3.8, 1.4, 3.8, 0.18);
         }
     }
 
     private void spawnContainmentParticles(ServerLevel level, int t) {
         Vec3 core = getCorePos();
+        for (int i = 0; i < 10; i++) {
+            double a = random.nextDouble() * Math.PI * 2.0;
+            double r = 6.0 + random.nextDouble() * (PYLON_RADIUS - 2.0);
+            double px = getX() + Math.cos(a) * r;
+            double pz = getZ() + Math.sin(a) * r;
+            double py = getY() + 1.0 + random.nextDouble() * 20.0;
+            level.sendParticles(ModRegistries.PARTICLE_VOID_SHEAR.get(),
+                    px, py, pz, 1,
+                    (core.x - px) * 0.06, (core.y - py) * 0.06, (core.z - pz) * 0.06, 0.12);
+        }
+        for (int i = 0; i < 8; i++) {
+            level.sendParticles(ModRegistries.PARTICLE_APERTURE_EMBER.get(),
+                    core.x + (random.nextDouble() - 0.5) * 9.0,
+                    core.y + (random.nextDouble() - 0.5) * 9.0,
+                    core.z + (random.nextDouble() - 0.5) * 9.0,
+                    1, 0, 0.08, 0, 0.10);
+        }
         if (t % 2 == 0) {
-            for (int i = 0; i < 5; i++) {
+            // Rising ground-tear billowing dust storm across the fracture zone
+            for (int i = 0; i < 8; i++) {
                 double a = random.nextDouble() * Math.PI * 2.0;
-                double r = 5.0 + random.nextDouble() * (PYLON_RADIUS - 3.0);
-                double px = getX() + Math.cos(a) * r;
-                double pz = getZ() + Math.sin(a) * r;
-                double py = getY() + 1.0 + random.nextDouble() * 15.0;
-                level.sendParticles(ModRegistries.PARTICLE_VOID_SHEAR.get(),
-                        px, py, pz, 1,
-                        (core.x - px) * 0.05, (core.y - py) * 0.05, (core.z - pz) * 0.05, 0.08);
-            }
-            for (int i = 0; i < 3; i++) {
-                level.sendParticles(ModRegistries.PARTICLE_APERTURE_EMBER.get(),
-                        core.x + (random.nextDouble() - 0.5) * 4.5,
-                        core.y + (random.nextDouble() - 0.5) * 4.5,
-                        core.z + (random.nextDouble() - 0.5) * 4.5,
-                        1, 0, 0.05, 0, 0.06);
+                double r = 4.0 + random.nextDouble() * 20.0;
+                level.sendParticles(ModRegistries.PARTICLE_VOXEL_ASH.get(),
+                        getX() + Math.cos(a) * r, getY() + 1.0, getZ() + Math.sin(a) * r,
+                        1, 0, 0.18, 0, 0.05);
             }
         }
     }
@@ -309,9 +326,10 @@ public class NullApertureStrikeEntity extends Entity {
             }
         }
 
-        // Voxel implosion burst at core
-        level.sendParticles(ModRegistries.PARTICLE_APERTURE_EMBER.get(), core.x, core.y, core.z, 75, 4.5, 4.5, 4.5, 0.55);
-        level.sendParticles(ModRegistries.PARTICLE_VOID_SHEAR.get(), core.x, core.y, core.z, 65, 6.0, 2.5, 6.0, 0.65);
+        // Massive glowing shard + ember + billowing ash burst at core
+        level.sendParticles(ModRegistries.PARTICLE_APERTURE_EMBER.get(), core.x, core.y, core.z, 180, 7.5, 6.5, 7.5, 0.85);
+        level.sendParticles(ModRegistries.PARTICLE_VOID_SHEAR.get(), core.x, core.y, core.z, 140, 9.0, 4.5, 9.0, 0.95);
+        level.sendParticles(ModRegistries.PARTICLE_VOXEL_ASH.get(), getX(), getY() + 3.0, getZ(), 120, 12.0, 4.5, 12.0, 0.35);
 
         if (terrainDamage) {
             carveFracturedCrater(level);
@@ -327,7 +345,7 @@ public class NullApertureStrikeEntity extends Entity {
         int cx = (int) Math.floor(getX());
         int cy = (int) Math.floor(getY());
         int cz = (int) Math.floor(getZ());
-        int maxR = 25;
+        int maxR = 27;
 
         for (int dx = -maxR; dx <= maxR; dx++) {
             for (int dz = -maxR; dz <= maxR; dz++) {
@@ -406,19 +424,28 @@ public class NullApertureStrikeEntity extends Entity {
     }
 
     private void spawnFalloutPlumes(ServerLevel level, int elapsed) {
-        if (elapsed % 3 != 0) return;
-        double fade = Math.max(0.0, 1.0 - elapsed / 230.0);
-        int count = (int) Math.ceil(16 * fade);
-        double spread = 8.0 + Math.min(24.0, elapsed * 0.16);
+        if (elapsed % 2 != 0) return;
+        double fade = Math.max(0.0, 1.0 - elapsed / 235.0);
+        int count = (int) Math.ceil(34 * fade);
+        double spread = 8.0 + Math.min(28.0, elapsed * 0.22);
         for (int i = 0; i < count; i++) {
             double a = random.nextDouble() * Math.PI * 2.0;
             double r = random.nextDouble() * spread;
             double px = getX() + Math.cos(a) * r;
             double pz = getZ() + Math.sin(a) * r;
-            double py = getY() - 2.0 + random.nextDouble() * (6.0 + elapsed * 0.06);
+            double py = getY() - 2.0 + random.nextDouble() * (8.0 + elapsed * 0.08);
             level.sendParticles(ModRegistries.PARTICLE_VOXEL_ASH.get(),
                     px, py, pz, 1,
-                    Math.cos(a) * 0.06, 0.09 + random.nextDouble() * 0.08, Math.sin(a) * 0.06, 0.04);
+                    Math.cos(a) * 0.09, 0.11 + random.nextDouble() * 0.10, Math.sin(a) * 0.09, 0.06);
+        }
+        if (elapsed < 120) {
+            for (int i = 0; i < 8; i++) {
+                double a = random.nextDouble() * Math.PI * 2.0;
+                double r = random.nextDouble() * 20.0;
+                level.sendParticles(ModRegistries.PARTICLE_APERTURE_EMBER.get(),
+                        getX() + Math.cos(a) * r, getY() + 1.0 + random.nextDouble() * 14.0, getZ() + Math.sin(a) * r,
+                        1, 0, 0.08, 0, 0.12);
+            }
         }
     }
 

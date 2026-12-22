@@ -98,6 +98,18 @@ public final class NullApertureClient {
         }
 
         @SubscribeEvent
+        public static void onComputeFogColor(ViewportEvent.ComputeFogColor event) {
+            float vac = ClientStrikeDirector.getVacuumDarkness();
+            if (vac > 0.01f) {
+                // Oppressive subtle dimming: cool slate-indigo dread during Dead Silence, snappy daylight return on Collapse
+                float dim = 1.0f - vac * 0.56f;
+                event.setRed(event.getRed() * dim * 0.88f);
+                event.setGreen(event.getGreen() * dim * 0.92f);
+                event.setBlue(event.getBlue() * dim * 1.04f);
+            }
+        }
+
+        @SubscribeEvent
         public static void onRenderLevelStage(RenderLevelStageEvent event) {
             VoxelVfxRenderer.onRenderLevelStage(event);
         }
