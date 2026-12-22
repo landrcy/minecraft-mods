@@ -66,15 +66,15 @@ public final class VoxelVfxRenderer {
             Vec3 p1 = strike.getPylonCornerTip(1);
             Vec3 p2 = strike.getPylonCornerTip(2);
 
-            // Outer equilateral triangle containment fence (quantized stepped voxel cubes!)
-            drawVoxelBeam(pose, vc, p0, p1, 0.34f * ramp, 0.22f, 0.84f, 0.96f, 0.78f * ramp * pulse, 1.35f);
-            drawVoxelBeam(pose, vc, p1, p2, 0.34f * ramp, 0.22f, 0.84f, 0.96f, 0.78f * ramp * pulse, 1.35f);
-            drawVoxelBeam(pose, vc, p2, p0, 0.34f * ramp, 0.22f, 0.84f, 0.96f, 0.78f * ramp * pulse, 1.35f);
+            // Outer equilateral triangle containment fence (bold quantized stepped voxel cubes!)
+            drawVoxelBeam(pose, vc, p0, p1, 0.62f * ramp, 0.22f, 0.86f, 0.98f, 0.86f * ramp * pulse, 1.35f);
+            drawVoxelBeam(pose, vc, p1, p2, 0.62f * ramp, 0.22f, 0.86f, 0.98f, 0.86f * ramp * pulse, 1.35f);
+            drawVoxelBeam(pose, vc, p2, p0, 0.62f * ramp, 0.22f, 0.86f, 0.98f, 0.86f * ramp * pulse, 1.35f);
 
             // Feed beams from each pylon crown straight into the hovering Null Aperture Core
-            drawVoxelBeam(pose, vc, p0, core, 0.42f * ramp, 0.88f, 0.98f, 1.0f, 0.88f * ramp, 1.15f);
-            drawVoxelBeam(pose, vc, p1, core, 0.42f * ramp, 0.88f, 0.98f, 1.0f, 0.88f * ramp, 1.15f);
-            drawVoxelBeam(pose, vc, p2, core, 0.42f * ramp, 0.88f, 0.98f, 1.0f, 0.88f * ramp, 1.15f);
+            drawVoxelBeam(pose, vc, p0, core, 0.72f * ramp, 0.86f, 0.98f, 1.0f, 0.92f * ramp, 1.15f);
+            drawVoxelBeam(pose, vc, p1, core, 0.72f * ramp, 0.86f, 0.98f, 1.0f, 0.92f * ramp, 1.15f);
+            drawVoxelBeam(pose, vc, p2, core, 0.72f * ramp, 0.86f, 0.98f, 1.0f, 0.92f * ramp, 1.15f);
         }
 
         // 2. Quantized Voxel Null Aperture Core (ticks 52..276)
@@ -82,18 +82,18 @@ public final class VoxelVfxRenderer {
             float coreScale;
             if (t < NullApertureStrikeEntity.VACUUM_START) {
                 float grow = Math.min(1.0f, (tf - 52.0f) / 50.0f);
-                coreScale = 1.2f + grow * 2.4f + 0.18f * (float) Math.sin(tf * 0.35f);
+                coreScale = 2.2f + grow * 3.4f + 0.25f * (float) Math.sin(tf * 0.35f);
             } else {
-                // Act 3 Dead Silence: violently compresses into a hyper-dense 0.6-block dark singularity!
+                // Act 3 Dead Silence: violently compresses into a hyper-dense 0.8-block dark singularity!
                 float vacFrac = Math.min(1.0f, (tf - NullApertureStrikeEntity.VACUUM_START) / 44.0f);
-                coreScale = 3.6f * (1.0f - vacFrac * 0.82f);
+                coreScale = 5.6f * (1.0f - vacFrac * 0.84f);
             }
 
-            // Inner stepped pitch-black void core (3 overlapping axis-aligned boxes forming a chunky voxel octahedron)
-            drawVoxelOctahedron(pose, vc, core, coreScale, 0.03f, 0.04f, 0.07f, 0.96f);
+            // Inner stepped pitch-black void core (chunky voxel octahedron)
+            drawVoxelOctahedron(pose, vc, core, coreScale, 0.03f, 0.04f, 0.07f, 0.98f);
 
             // Outer orbiting quantized cyan & amber voxel lattice cubes (stepped snap rotation!)
-            int ringCubes = 12;
+            int ringCubes = 14;
             float orbitR = coreScale * 1.48f;
             float snappedAngle = Math.round(tf * 0.14f * 4.0f) / 4.0f;
             for (int i = 0; i < ringCubes; i++) {
@@ -101,17 +101,17 @@ public final class VoxelVfxRenderer {
                 double ox = Math.cos(a) * orbitR;
                 double oz = Math.sin(a) * orbitR;
                 double oy = Math.sin(a * 2.0 + snappedAngle) * (coreScale * 0.42f);
-                float sz = (t >= NullApertureStrikeEntity.VACUUM_START) ? 0.35f : 0.55f;
+                float sz = (t >= NullApertureStrikeEntity.VACUUM_START) ? 0.50f : 0.88f;
                 boolean amber = (i % 3 == 0);
                 drawCube(pose, vc,
                         core.x + ox, core.y + oy, core.z + oz, sz,
-                        amber ? 0.96f : 0.30f, amber ? 0.62f : 0.88f, amber ? 0.14f : 0.98f, 0.90f);
+                        amber ? 0.96f : 0.30f, amber ? 0.62f : 0.88f, amber ? 0.14f : 0.98f, 0.94f);
             }
 
-            // Crisp thin white-cyan equatorial voxel ring during final second before collapse
+            // Crisp thin white-cyan equatorial voxel flash during final second before collapse
             if (t >= NullApertureStrikeEntity.DETONATION_TICK - 18) {
                 float flashScale = 1.0f + (tf - (NullApertureStrikeEntity.DETONATION_TICK - 18)) * 0.12f;
-                drawCube(pose, vc, core.x, core.y, core.z, coreScale * 1.15f * flashScale, 0.86f, 0.98f, 1.0f, 0.72f);
+                drawCube(pose, vc, core.x, core.y, core.z, coreScale * 1.25f * flashScale, 0.86f, 0.98f, 1.0f, 0.78f);
             }
         }
 
@@ -119,17 +119,17 @@ public final class VoxelVfxRenderer {
         if (t > NullApertureStrikeEntity.DETONATION_TICK && t < 520) {
             float elapsed = tf - NullApertureStrikeEntity.DETONATION_TICK;
             float fade = Math.max(0.0f, 1.0f - elapsed / 245.0f);
-            int plumeCount = 26;
+            int plumeCount = 34;
             for (int i = 0; i < plumeCount; i++) {
                 double seedAngle = i * 2.39996323;
-                double ringDist = 4.0 + ((i % 7) * 2.8) + elapsed * (0.08 + (i % 4) * 0.02);
+                double ringDist = 4.0 + ((i % 7) * 3.1) + elapsed * (0.09 + (i % 4) * 0.02);
                 double px = Math.floor(strike.getX() + Math.cos(seedAngle) * ringDist);
                 double pz = Math.floor(strike.getZ() + Math.sin(seedAngle) * ringDist);
-                double rise = (elapsed * (0.09 + (i % 3) * 0.03)) % 22.0;
+                double rise = (elapsed * (0.12 + (i % 3) * 0.04)) % 28.0;
                 double py = Math.floor(strike.getY() - 1.0 + rise);
-                float size = (1.6f + (i % 3) * 0.75f) * (0.65f + 0.35f * fade);
+                float size = (2.1f + (i % 3) * 0.95f) * (0.65f + 0.35f * fade);
                 float shade = 0.24f + (i % 4) * 0.07f;
-                drawCube(pose, vc, px, py, pz, size, shade, shade * 1.02f, shade * 1.08f, 0.62f * fade);
+                drawCube(pose, vc, px, py, pz, size, shade, shade * 1.02f, shade * 1.08f, 0.72f * fade);
             }
         }
     }

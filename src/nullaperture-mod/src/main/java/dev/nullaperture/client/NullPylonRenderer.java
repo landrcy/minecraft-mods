@@ -33,6 +33,7 @@ public class NullPylonRenderer extends EntityRenderer<NullPylonEntity> {
         if (pylon.isCollapsed()) {
             pose.mulPose(Axis.XP.rotationDegrees(pylon.getCollapseAngle()));
         }
+        pose.scale(2.25f, 2.25f, 2.25f);
 
         VertexConsumer vc = buffers.getBuffer(RenderType.debugQuads());
         float deploy = pylon.getDeployProgress();

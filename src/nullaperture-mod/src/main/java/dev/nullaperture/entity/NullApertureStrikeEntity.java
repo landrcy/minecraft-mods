@@ -41,7 +41,7 @@ public class NullApertureStrikeEntity extends Entity {
     public static final int DETONATION_TICK = 276;
     public static final int FALLOUT_START = 340;
     public static final double PYLON_RADIUS = 23.0;
-    public static final double CORE_HEIGHT = 14.0;
+    public static final double CORE_HEIGHT = 19.0;
 
     private static final EntityDataAccessor<Integer> DATA_TICK =
             SynchedEntityData.defineId(NullApertureStrikeEntity.class, EntityDataSerializers.INT);
@@ -97,7 +97,7 @@ public class NullApertureStrikeEntity extends Entity {
             default -> this.entityData.get(DATA_PYLON_Y2);
         };
         if (py == 0.0f) py = (float) getY();
-        return new Vec3(px, py + 5.1, pz);
+        return new Vec3(px, py + 11.8, pz);
     }
 
     @Override
@@ -382,16 +382,23 @@ public class NullApertureStrikeEntity extends Entity {
      * hovering silently above the fractured pit.
      */
     private void buildDeadNullMonolith(ServerLevel level) {
-        BlockPos center = BlockPos.containing(getX(), getY() + 1.0, getZ());
-        for (int dy = -2; dy <= 2; dy++) {
-            int rad = (Math.abs(dy) == 2) ? 0 : (Math.abs(dy) == 1 ? 1 : 1);
+        BlockPos center = BlockPos.containing(getX(), getY() + 5.0, getZ());
+        for (int dy = -4; dy <= 4; dy++) {
+            int rad = Math.max(0, 2 - Math.abs(dy) / 2);
             for (int dx = -rad; dx <= rad; dx++) {
                 for (int dz = -rad; dz <= rad; dz++) {
-                    if (Math.abs(dx) + Math.abs(dz) > (dy == 0 ? 2 : 1)) continue;
+                    if (Math.abs(dx) + Math.abs(dz) > (Math.abs(dy) <= 1 ? 3 : rad)) continue;
                     BlockPos p = center.offset(dx, dy, dz);
-                    BlockState st = (dx == 0 && dz == 0 && Math.abs(dy) <= 1)
-                            ? ModRegistries.NULL_MONOLITH_BLOCK.get().defaultBlockState()
-                            : (dy == 0 ? Blocks.OBSIDIAN.defaultBlockState() : Blocks.TINTED_GLASS.defaultBlockState());
+                    BlockState st;
+                    if (dx == 0 && dz == 0 && Math.abs(dy) <= 2) {
+                        st = ModRegistries.NULL_MONOLITH_BLOCK.get().defaultBlockState();
+                    } else if (dy == 0 && (Math.abs(dx) == 2 || Math.abs(dz) == 2)) {
+                        st = Blocks.CRYING_OBSIDIAN.defaultBlockState();
+                    } else if (Math.abs(dy) <= 1) {
+                        st = Blocks.OBSIDIAN.defaultBlockState();
+                    } else {
+                        st = Blocks.TINTED_GLASS.defaultBlockState();
+                    }
                     level.setBlock(p, st, 3);
                 }
             }

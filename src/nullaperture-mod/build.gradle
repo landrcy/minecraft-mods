@@ -19,6 +19,11 @@ neoForge {
         client {
             client()
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+            if (System.getProperty('nullaperture.autocapture') != null) {
+                systemProperty 'nullaperture.autocapture', System.getProperty('nullaperture.autocapture')
+                systemProperty 'nullaperture.captureDir', System.getProperty('nullaperture.captureDir', 'captures')
+                programArguments.addAll('--width', '1280', '--height', '720')
+            }
         }
 
         server {

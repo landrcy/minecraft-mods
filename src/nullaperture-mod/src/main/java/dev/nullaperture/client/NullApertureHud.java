@@ -22,10 +22,17 @@ public final class NullApertureHud {
     private NullApertureHud() {}
 
     public static void onRenderGuiLayerPre(RenderGuiLayerEvent.Pre event) {
+        var id = event.getName();
+        Minecraft mc = Minecraft.getInstance();
+        if (id.equals(VanillaGuiLayers.SELECTED_ITEM_NAME) && mc.player != null
+                && (mc.player.getMainHandItem().is(ModRegistries.P07_DESIGNATOR.get())
+                || mc.player.getOffhandItem().is(ModRegistries.P07_DESIGNATOR.get()))) {
+            event.setCanceled(true);
+            return;
+        }
         if (!ClientStrikeDirector.shouldHideVanillaHud()) return;
 
         // Auto-hide vanilla gameplay GUI during cinematic strike (keep chat only if user opens it)
-        var id = event.getName();
         if (id.equals(VanillaGuiLayers.HOTBAR)
                 || id.equals(VanillaGuiLayers.PLAYER_HEALTH)
                 || id.equals(VanillaGuiLayers.ARMOR_LEVEL)

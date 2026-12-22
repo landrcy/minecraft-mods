@@ -77,7 +77,7 @@ public class NullPylonEntity extends Entity {
     }
 
     public Vec3 getEmitterTipPos() {
-        return new Vec3(getX(), getY() + 5.1, getZ());
+        return new Vec3(getX(), getY() + 11.8, getZ());
     }
 
     @Override

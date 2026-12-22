@@ -16,6 +16,7 @@ import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
+import net.neoforged.neoforge.client.event.RenderHandEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
 
@@ -55,6 +56,7 @@ public final class NullApertureClient {
         @SubscribeEvent
         public static void onClientTick(ClientTickEvent.Post event) {
             ClientStrikeDirector.tickClient();
+            DevAutoCapture.onClientTick();
         }
 
         @SubscribeEvent
@@ -78,6 +80,13 @@ public final class NullApertureClient {
         }
 
         @SubscribeEvent
+        public static void onRenderHand(RenderHandEvent event) {
+            if (ClientStrikeDirector.shouldHideVanillaHud()) {
+                event.setCanceled(true);
+            }
+        }
+
+        @SubscribeEvent
         public static void onRenderGuiLayerPre(RenderGuiLayerEvent.Pre event) {
             NullApertureHud.onRenderGuiLayerPre(event);
         }
@@ -85,6 +94,7 @@ public final class NullApertureClient {
         @SubscribeEvent
         public static void onRenderGuiPost(RenderGuiEvent.Post event) {
             NullApertureHud.onRenderGuiPost(event);
+            DevAutoCapture.onRenderGuiPost();
         }
 
         @SubscribeEvent
